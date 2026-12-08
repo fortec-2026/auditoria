@@ -172,6 +172,9 @@ var Fiscal = (function () {
         vC: num(txt(cof, 'vCOFINS')),
         vIPI: ipi ? num(txt(ipi, 'vIPI')) : 0,
         cIbs: ibscbs ? txt(ibscbs, 'CST') : '', ctIbs: ibscbs ? txt(ibscbs, 'cClassTrib') : '',
+        cb: txt(prod, 'cBenef'),
+        gIbs: ibscbs ? { pC: num(txt(ibscbs, 'pCBS')), vC: num(txt(ibscbs, 'vCBS')), pE: num(txt(ibscbs, 'pIBSUF')), pM: num(txt(ibscbs, 'pIBSMun')), vI: num(txt(ibscbs, 'vIBS')),
+          red: num(txt(first(ibscbs, 'gCBS') || ibscbs, 'pRedAliq')) } : null,
         vp: num(txt(prod, 'vProd')),
         vd: num(txt(prod, 'vDesc')),
         vf: num(txt(prod, 'vFrete')) + num(txt(prod, 'vSeg')) + num(txt(prod, 'vOutro')),
@@ -329,7 +332,7 @@ var Fiscal = (function () {
 
   function emptyTot() {
     return { icmsD: 0, icmsC: 0, icmsUso: 0, ciap: 0, pisD: 0, pisC: 0, cofD: 0, cofC: 0, vendas: 0, compras: 0, compOut: 0, compIns: 0,
-      stE: 0, ibs: 0, cbs: 0, nS: 0, nE: 0, pisDest: 0, cofDest: 0,
+      stE: 0, ibs: 0, cbs: 0, cbsD: 0, cbsC: 0, nS: 0, nE: 0, pisDest: 0, cofDest: 0,
       servPrest: 0, servTom: 0, servIns: 0, freteTom: 0, icmsFrete: 0, pcFrete: 0, pcServ: 0,
       issDev: 0, issRetSof: 0, issRetTom: 0, retFedSof: 0, retFedTom: 0, nSP: 0, nST: 0, nCT: 0, nCX: 0,
       rMono: 0, rZero: 0, rSTpc: 0, rSTicms: 0 };
@@ -341,17 +344,19 @@ var Fiscal = (function () {
      Máquinas e implementos agrícolas do Anexo II do Convênio ICMS 52/91 (inclui peças e partes das posições 8201, 8432, 8433 e 8436, e tratores agrícolas):
      carga de 5,6% nas operações internas (RICMS/SP, Anexo II, art. 12, IV), benefício vigente até 31/12/2026 (Decreto 70.589/2026).
      Máquinas e equipamentos industriais do Anexo I do mesmo convênio: 8,8% (art. 12, II). */
+  /* vigência dos benefícios do RICMS/SP: a tabela única fica em regras.js (VIG_SP) */
+  function vigSP(k, dt) { try { if (window.Regras && Regras.vigente) return Regras.vigente(k, dt); } catch (e) {} return !dt || dt <= '2026-12-31'; }
   var RED_AGRO = ['8201', '8432', '8433', '8436', '870191', '870192', '870193', '870194', '870195', '871620'];
   function cargaEfetiva(it) { var v = (it.vp || 0) - (it.vd || 0) + (it.vf || 0); return v > 0 ? Math.round(it.v / v * 10000) / 100 : 0; }
   function fmtPct(x) { return String(Math.round(x * 100) / 100).replace('.', ',') + '%'; }
   function reducaoConhecida(it, dt, carga) {
     var ncm = String(it.ncm || ''), vig = !dt || dt <= '2026-12-31';
-    if (vig && RED_AGRO.some(function (p) { return ncm.indexOf(p) === 0; }) && (it.cst !== '20' || Math.abs(carga - 5.6) <= 0.1))
+    if (vigSP('agro', dt) && RED_AGRO.some(function (p) { return ncm.indexOf(p) === 0; }) && (it.cst !== '20' || Math.abs(carga - 5.6) <= 0.1))
       return { carga: 5.6, d: 'redução de base para carga de 5,6% (máquinas e implementos agrícolas, inclusive peças e partes, do Anexo II do Convênio ICMS 52/91)', l: 'RICMS/SP, Anexo II, art. 12, IV, até 31/12/2026' };
     /* Pneus de moto, bicicleta e veículos industriais e câmaras de ar: carga de 12% na saída interna do fabricante, exceto para Simples Nacional e consumidor final (RICMS/SP, Anexo II, art. 75, até 31/12/2026). */
-    if (vig && /^(40114000|40115000|40118090|40132000|40139000)/.test(ncm) && Math.abs(carga - 12) <= 0.15)
+    if (vigSP('pneusFab', dt) && /^(40114000|40115000|40118090|40132000|40139000)/.test(ncm) && Math.abs(carga - 12) <= 0.15)
       return { carga: 12, d: 'carga de 12% na venda interna do fabricante de pneus de moto, bicicleta e veículos industriais e de câmaras de ar (não vale para destinatário do Simples Nacional nem consumidor final; distribuidor e revenda tributam a 18%)', l: 'RICMS/SP, Anexo II, art. 75, até 31/12/2026', fab: true };
-    if (vig && /^84|^85|^90/.test(ncm) && it.cst === '20' && Math.abs(carga - 8.8) <= 0.1)
+    if (vigSP('agro', dt) && /^84|^85|^90/.test(ncm) && it.cst === '20' && Math.abs(carga - 8.8) <= 0.1)
       return { carga: 8.8, d: 'redução de base para carga de 8,8% (máquinas e equipamentos industriais do Anexo I do Convênio ICMS 52/91)', l: 'RICMS/SP, Anexo II, art. 12, II, até 31/12/2026' };
     return null;
   }
@@ -392,7 +397,7 @@ var Fiscal = (function () {
     var classif = cfg.classificar || null, clsCache = {};
     /* destino da venda: NFC-e, indFinal = 1 ou comprador sem IE = consumidor final; comprador contribuinte com IE = revenda */
     function destDe(nt) { if (!nt) return 'cf'; if (nt.mod === '65' || nt.indF === '1') return 'cf'; return nt.dIE === '1' ? 'revenda' : 'cf'; }
-    function cls(it, nt) { if (!classif) return null; var dst = destDe(nt), k = it.ncm + '|' + (it.cest || '') + '|' + dst; return clsCache[k] || (clsCache[k] = classif({ ncm: it.ncm, cest: it.cest, destino: dst, uf: 'SP', regime: regime })); }
+    function cls(it, nt) { if (!classif) return null; var dst = destDe(nt), dtc = nt && nt.dt ? nt.dt : '', k = it.ncm + '|' + (it.cest || '') + '|' + dst + '|' + dtc.slice(0, 7); return clsCache[k] || (clsCache[k] = classif({ ncm: it.ncm, cest: it.cest, destino: dst, uf: 'SP', regime: regime, data: dtc || undefined })); }
     // tratamento de PIS/COFINS do item: lista da empresa e, fora de autopeças, as regras gerais (monofásico, ST, alíquota zero)
     // regra condicionada segue o CST da nota (02, 04, 05 ou 06)
     function pcTrat(it) {
@@ -415,7 +420,7 @@ var Fiscal = (function () {
     var stAprendido = {};
     notas.forEach(function (n) { (n.it || []).forEach(function (i) { if (/^(01|16)/.test(String(i.cest || '').replace(/\D/g, ''))) stAprendido[String(i.ncm)] = 1; }); });
     function isSeg(ncm, cest) { if (varejo) return false; return /^(01|16)/.test(String(cest || '').replace(/\D/g, '')) || stLista(ncm) || !!stAprendido[String(ncm)]; }
-    var condAvisado = {}, lc224Agg = {};
+    var condAvisado = {}, lc224Agg = {}, cbAgg = {};
     var CFOP_ST = /^[56]40[1-5]$/;
     // notas de entrada com mesmo fornecedor, data e itens (código + valor) = possível duplicidade
     var assinaturas = {};
@@ -620,8 +625,19 @@ var Fiscal = (function () {
     var seen = {};
     var porChave = {}; notas.forEach(function (n) { if (!n.tipoDoc) porChave[n.ch] = n; });
 
+    /* PIS e COFINS extintos em 01/01/2027 (LC 214/2025): a partir daí a CBS os substitui.
+       Zera os valores de PIS/COFINS da nota e tira as pendências que só valem para eles. */
+    var COD_PC = ['MONO_TRIB', 'MONO_CST', 'MONO_CST_ERR', 'PC_CST_SAIDA', 'TEMA69', 'MONO_FORN', 'INSUMO_MONO', 'MONO_COND', 'CTE_MONO', 'CTE_SEM_NF', 'NFSE_PIS', 'NFSE_CST', 'MONO_SN', 'REM_PC', 'PC_LC224'];
+    function pc2027(nt, T, issues) {
+      if (!nt.dt || nt.dt < '2027-01-01') return false;
+      ['pisD', 'pisC', 'cofD', 'cofC', 'pcFrete', 'pcServ', 'rMono', 'rZero', 'rSTpc'].forEach(function (k) { T[k] = 0; });
+      for (var i = issues.length - 1; i >= 0; i--) if (COD_PC.indexOf(issues[i].cod) >= 0) issues.splice(i, 1);
+      return true;
+    }
     function fechar(nt, dir, proprio, interna, parte, T, issues, extra) {
       ajusteRegime(T);
+      pc2027(nt, T, issues);
+      T.cbsD = dir === 'S' ? T.cbs : 0; T.cbsC = dir === 'S' ? 0 : T.cbs;
       for (var k in T) T[k] = r2(T[k]);
       var resumo = { info: (extra && extra.info) || '', tipo: nt.tipoDoc || 'nfe', ch: nt.ch, n: nt.n, s: nt.s, mod: nt.mod, dt: nt.dt, dir: dir, proprio: proprio, interna: interna,
         parte: parte, vNF: nt.t.vNF, T: T, nIss: issues.length, extra: extra || null,
@@ -865,7 +881,7 @@ var Fiscal = (function () {
           }
           /* Máquinas e implementos agrícolas (Convênio ICMS 52/91, Anexo II): venda interna tributada acima da carga de 5,6%.
              SEFAZ/SP, RC 19194/2019 e RC 29618/2024: sem diferimento, aplica-se 12% com redução de base para carga de 5,6%, só para os produtos descritos no convênio. */
-          if (sp && interna && nat === 'venda' && nt.dt <= '2026-12-31' && (it.cst === '00' || it.cst === '20') && it.v > 0 &&
+          if (sp && interna && nat === 'venda' && vigSP('agro', nt.dt) && (it.cst === '00' || it.cst === '20') && it.v > 0 &&
               RED_AGRO.some(function (p) { return String(it.ncm || '').indexOf(p) === 0; })) {
             var baseAg = (it.vp || 0) - (it.vd || 0) + (it.vf || 0), cargaAg = baseAg > 0 ? it.v / baseAg * 100 : 0, devAg = baseAg * 5.6 / 100;
             if (cargaAg > 5.7) {
@@ -879,15 +895,16 @@ var Fiscal = (function () {
                 titulo: 'Como o item deveria sair (venda interna, com a redução)',
                 linhas: [['CFOP', it.cf], ['CST', '20 (com redução de base de cálculo)'], ['Modalidade da base (modBC)', '3 (valor da operação)'], ['Valor do item', money(baseAg)],
                   ['% de redução da base (pRedBC)', '53,3333%'], ['Base de cálculo (vBC)', money(bcAg) + ' (46,6667% de ' + money(baseAg) + ')'], ['Alíquota (pICMS)', '12%'], ['ICMS (vICMS)', money(vAg) + ' (carga de 5,6%)'],
+                  ['Código de benefício (cBenef)', 'SP020120'],
                   ['Informações complementares', 'Base de cálculo reduzida conforme RICMS/SP, Anexo II, art. 12, IV (Convênio ICMS 52/91).']],
-                alt: comIE ? { titulo: 'Se o comprador for produtor rural (estabelecimento rural inscrito)', linhas: [['CST', '51 (diferimento)'], ['Destaque de ICMS', 'nenhum (vICMS 0,00)'], ['Informações complementares', 'ICMS diferido nos termos do Decreto 51.608/2007.']] } : null,
+                alt: comIE ? { titulo: 'Se o comprador for produtor rural (estabelecimento rural inscrito)', linhas: [['CST', '51 (diferimento)'], ['Destaque de ICMS', 'nenhum (vICMS 0,00)'], ['Código de benefício (cBenef)', 'SP058811'], ['Informações complementares', 'ICMS diferido nos termos do Decreto 51.608/2007.']] } : null,
                 obs: 'Mantenha o CFOP, o valor e as demais informações da nota. Confirme no seu emissor se ele também pede o ICMS desonerado.'
               };
             }
           }
           /* Reboques, semirreboques e suas partes (NCM 8716): carga de 12% nas saídas internas, inclusive do revendedor
              (RICMS/SP, Anexo II, art. 65, III; Convênio ICMS 190/17; até 31/12/2026; SEFAZ/SP, RC 32023/2025 e RC 17529/2018). */
-          if (sp && interna && nat === 'venda' && nt.dt <= '2026-12-31' && (it.cst === '00' || it.cst === '20') && it.v > 0 &&
+          if (sp && interna && nat === 'venda' && vigSP('reboques', nt.dt) && (it.cst === '00' || it.cst === '20') && it.v > 0 &&
               String(it.ncm || '').indexOf('8716') === 0 && !RED_AGRO.some(function (p) { return String(it.ncm || '').indexOf(p) === 0; })) {
             var base65 = (it.vp || 0) - (it.vd || 0) + (it.vf || 0), carga65 = base65 > 0 ? it.v / base65 * 100 : 0, dev65 = base65 * 12 / 100;
             if (carga65 > 12.1) {
@@ -899,9 +916,67 @@ var Fiscal = (function () {
                 titulo: 'Como o item deveria sair (venda interna, com a redução)',
                 linhas: [['CFOP', it.cf], ['CST', '20 (com redução de base de cálculo)'], ['Modalidade da base (modBC)', '3 (valor da operação)'], ['Valor do item', money(base65)],
                   ['% de redução da base (pRedBC)', '33,3333%'], ['Base de cálculo (vBC)', money(bc65) + ' (66,6667% de ' + money(base65) + ')'], ['Alíquota (pICMS)', '18%'], ['ICMS (vICMS)', money(v65) + ' (carga de 12%)'],
+                  ['Código de benefício (cBenef)', 'SP020650'],
                   ['Informações complementares', 'Base de cálculo reduzida conforme RICMS/SP, Anexo II, art. 65, III (Convênio ICMS 190/17).']],
                 obs: 'Mantenha o CFOP, o valor e as demais informações da nota. Confirme no seu emissor se ele também pede o ICMS desonerado.'
               };
+            }
+          }
+          /* Benefício do RICMS/SP aplicado depois do vencimento (tabela VIG_SP em regras.js) */
+          if (sp && interna && nat === 'venda' && classif && it.v >= 0 && (it.cst === '20' || it.cst === '40' || it.cst === '41')) {
+            var cV = cls(it, nt);
+            if (cV && cV.icms && cV.icms.vencido) {
+              var vK = 'V|' + nt.dt.slice(0, 7) + '|' + (it.cp || '') + '|' + it.ncm, vJa = cbAgg[vK];
+              if (vJa) { vJa._q++; vJa.msg = vJa._b + ' Mesmo caso em ' + vJa._q + ' itens deste produto no mês (o primeiro na nota ' + vJa.n + ').'; }
+              else { issue('alerta', it, 'BENEF_VENCIDO', 'Saiu com CST ' + it.cst + ' (benefício). ' + cV.icms.vencido, 0); cbAgg[vK] = issues[issues.length - 1]; cbAgg[vK]._q = 1; cbAgg[vK]._b = cbAgg[vK].msg; }
+            }
+          }
+          /* cBenef (SP): obrigatório nos CST com benefício desde 01/07/2026; "SEM CBENEF" não é mais aceito.
+             SP099999 só serve para CST 41 e 90 sem benefício (RC 34306/2026 e 34081/2026). Notas lidas antes desta versão não têm o campo (it.cb indefinido). */
+          if (sp && it.cb !== undefined && nt.dt >= '2026-07-01' && !(cV && cV.icms && cV.icms.vencido)) {
+            var cbN = String(it.cb || '').trim().toUpperCase(), cbE = '', cbC = interna && nat === 'venda' && classif ? cls(it, nt) : null;
+            if (cbC && cbC.icms && cbC.icms.cBenef && (it.cst === cbC.icms.cst || it.cst.length === 3)) cbE = cbC.icms.cBenef;
+            if (it.cst === '51' && RED_AGRO.some(function (p) { return String(it.ncm || '').indexOf(p) === 0; })) cbE = 'SP058811';
+            var cstCb = ['20', '30', '40', '41', '50', '51', '53', '70', '90'].indexOf(it.cst) >= 0;
+            var cbK = nt.dt.slice(0, 7) + '|' + (it.cp || '') + '|' + it.ncm + '|' + it.cst + '|' + cbN, cbJa = cbAgg[cbK];
+            if (cbJa) { cbJa._q++; cbJa.msg = cbJa._b + ' Mesmo problema em ' + cbJa._q + ' itens deste produto no mês (o primeiro na nota ' + cbJa.n + ').'; }
+            else if (cbN === 'SEM CBENEF' || (!cbN && (cstCb || cbE))) {
+              issue('alerta', it, 'CBENEF_FALTA', 'Item com CST ' + it.cst + ' saiu ' + (cbN ? 'com "SEM CBENEF"' : 'sem o código de benefício fiscal (cBenef)') + '. Em SP o cBenef é obrigatório para esse CST e, desde 01/07/2026, "SEM CBENEF" não é aceito. ' +
+                (cbE ? 'Pelo NCM, o código esperado é ' + cbE + '. ' : 'Informe o código da tabela da SEFAZ/SP que corresponde ao fundamento usado (sem benefício, só no CST 41 ou 90: SP099999). ') + 'O Simples Nacional também preenche.', 0);
+              if (cbE) issues[issues.length - 1].sug = { titulo: 'Como o item deveria sair', linhas: [['CST', it.cst], ['Código de benefício (cBenef)', cbE]], obs: 'Corrija nas próximas notas no cadastro do produto. A CC-e não altera o cBenef.' };
+              cbAgg[cbK] = issues[issues.length - 1]; cbAgg[cbK]._q = 1; cbAgg[cbK]._b = cbAgg[cbK].msg;
+            } else if (cbN === 'SP099999' && it.cst.length === 2 && it.cst !== '41' && it.cst !== '90') {
+              issue('alerta', it, 'CBENEF_DIF', 'cBenef SP099999 com CST ' + it.cst + '. Esse código é só para CST 41 ou 90 sem benefício (RC 34306/2026).' + (cbE ? ' Pelo NCM, o código esperado é ' + cbE + '.' : ''), 0);
+            } else if (cbE && cbN && cbN !== cbE) {
+              issue('alerta', it, 'CBENEF_DIF', 'cBenef ' + cbN + ' diferente do esperado para o NCM ' + it.ncm + ' com CST ' + it.cst + ': ' + cbE + '. Conferir o fundamento usado no cadastro do produto.', 0);
+              issues[issues.length - 1].sug = { titulo: 'Como o item deveria sair', linhas: [['CST', it.cst], ['Código de benefício (cBenef)', cbE]] };
+            }
+          }
+          /* IBS/CBS: grupo IBSCBS do item (LC 214/2025). 2026: CBS 0,9% e IBS 0,1% (estadual). 2027 e 2028: IBS 0,05% estadual + 0,05% municipal;
+             CBS cobrada pela alíquota de referência (Senado) menos 0,1 ponto. Redução de 60% ou alíquota zero conforme o NCM (tabela CBS em regras.js). */
+          if (nat === 'venda' && regime !== 'simples' && nt.dt >= '2026-01-01') {
+            var ano27 = nt.dt >= '2027-01-01';
+            var jaIbs = function (c) { return issues.some(function (p) { return p.cod === c; }); };
+            if (!it.gIbs && it.cb !== undefined && ano27) { if (!jaIbs('IBSCBS_FALTA'))
+              issue('alerta', it, 'IBSCBS_FALTA', 'Nota sem o grupo de IBS/CBS nos itens (o primeiro é o item ' + it.k + '). Desde 01/01/2027 a CBS é cobrada e o grupo IBSCBS é obrigatório na NF-e do regime normal.', 0); }
+            else if (it.gIbs) {
+              var cC = classif ? cls(it, nt) : null, cb27 = cC && !cC.erro && cC.cbs ? cC.cbs : null;
+              if (cb27 && !cb27.cond) {
+                var redE = cb27.reducao || 0, ctN = it.ctIbs || '', semRedN = ctN === '000001' || (!ctN && !it.gIbs.red && it.gIbs.vC > 0);
+                if (redE > 0 && semRedN) {
+                  issue('alerta', it, 'IBSCBS_RED', 'IBS/CBS sem o benefício do NCM: ' + (redE === 100 ? 'alíquota zero' : 'redução de ' + redE + '%') + ' (' + (cb27.regra ? cb27.regra.d + ', ' + cb27.regra.l : 'LC 214/2025') + ') e a nota usou ' + (ctN ? 'cClassTrib ' + ctN : 'tributação integral') + '.' + (ano27 ? ' Desde 2027 a CBS é cobrada: a diferença é imposto pago a mais.' : ' Em 2026 é só destaque, mas o cadastro já precisa estar certo para 2027.'), 0);
+                  issues[issues.length - 1].sug = { titulo: 'Como o item deveria sair (grupo IBSCBS)', linhas: [['CST do IBS/CBS', cb27.cst], ['cClassTrib', cb27.cClassTrib], ['Redução da alíquota (pRedAliq)', redE + '%']] };
+                } else if (!redE && /^2/.test(ctN) && !cb27.regra)
+                  issue('info', it, 'IBSCBS_SEMRED', 'IBS/CBS com redução (cClassTrib ' + ctN + ') em NCM sem redução na tabela do portal. Conferir o fundamento na LC 214/2025.', 0);
+              }
+              var expE = ano27 ? 0.05 : 0.1, expM = ano27 ? 0.05 : 0;
+              if (it.gIbs.pE > 0 && nt.dt < '2029-01-01' && !jaIbs('IBSCBS_ALIQ') && (Math.abs(it.gIbs.pE - expE) > 0.001 || Math.abs(it.gIbs.pM - expM) > 0.001))
+                issue('alerta', it, 'IBSCBS_ALIQ', 'Alíquota de IBS na nota: ' + it.gIbs.pE + '% estadual e ' + it.gIbs.pM + '% municipal. Para ' + nt.dt.slice(0, 4) + ' a lei fixa ' + String(expE).replace('.', ',') + '% estadual' + (expM ? ' e ' + String(expM).replace('.', ',') + '% municipal' : ' e 0% municipal') + ' (LC 214/2025, regras de transição).', 0);
+              var aC = ano27 ? (typeof Regras !== 'undefined' && Regras.CBS_ALIQ && Regras.CBS_ALIQ[nt.dt.slice(0, 4)]) : 0.9;
+              if (ano27 && !aC && Math.abs(it.gIbs.pC - 0.9) < 0.001 && !issues.some(function (p) { return p.cod === 'IBSCBS_ALIQ' && /CBS a 0,9%/.test(p.msg); }))
+                issue('alerta', it, 'IBSCBS_ALIQ', 'CBS a 0,9%, a alíquota de teste de 2026. Desde 01/01/2027 a CBS é cobrada pela alíquota de referência fixada pelo Senado (menos 0,1 ponto em 2027 e 2028). Atualizar o emissor.', 0);
+              else if (aC && it.gIbs.pC > 0 && Math.abs(it.gIbs.pC - aC) > 0.001 && !issues.some(function (p) { return p.cod === 'IBSCBS_ALIQ' && /Alíquota de CBS/.test(p.msg); }))
+                issue('alerta', it, 'IBSCBS_ALIQ', 'Alíquota de CBS na nota: ' + it.gIbs.pC + '%. Para ' + nt.dt.slice(0, 4) + ' a alíquota é ' + String(aC).replace('.', ',') + '%' + (redE ? ' (antes da redução de ' + redE + '%)' : '') + '.', 0);
             }
           }
           if (sp && varejo && classif && interna && nat === 'venda') {
@@ -1012,9 +1087,15 @@ var Fiscal = (function () {
       if (semDifal && !nt.dif) issue('alerta', null, 'DIFAL', 'Venda interestadual a não contribuinte sem o grupo de partilha do DIFAL.', 0);
 
       ajusteRegime(T);
+      var fimPC = pc2027(nt, T, issues);
+      T.cbsD = dir === 'S' ? T.cbs : 0; T.cbsC = dir === 'S' ? 0 : T.cbs;
+      if (fimPC && proprio && dir === 'S' && regime !== 'simples') {
+        var pcDest = nt.it.reduce(function (a, i) { return a + (i.vP || 0) + (i.vC || 0); }, 0);
+        if (pcDest > 0.005) issue('alerta', null, 'PC_EXTINTO', 'Nota de ' + nt.dt.split('-').reverse().join('/') + ' com PIS/COFINS destacado (' + money(pcDest) + '). PIS e COFINS foram extintos em 01/01/2027 (LC 214/2025): no lugar deles vale a CBS, no grupo IBSCBS. Atualizar o emissor.', 0);
+      }
       ['icmsD', 'icmsC', 'icmsUso', 'ciap', 'pisD', 'pisC', 'cofD', 'cofC', 'vendas', 'compras', 'compOut', 'compIns', 'stE', 'pisDest', 'cofDest', 'rMono', 'rZero', 'rSTpc', 'rSTicms'].forEach(function (k) { T[k] = r2(T[k]); });
 
-      var fatos = [], todosMono = nt.it.length && nt.it.every(function (i) { return monoDe(i); });
+      var fatos = [], todosMono = !fimPC && nt.it.length && nt.it.every(function (i) { return monoDe(i); });
       var stAntes = nt.it.some(function (i) { return nt.dt < corteDe(i.ncm) && isSeg(i.ncm, i.cest) && ['10', '30', '60', '70', '201', '202', '203', '500'].indexOf(i.cst) >= 0; });
       if (dir === 'E') {
         if (T.icmsC > 0) fatos.push('crédito de ICMS ' + money(T.icmsC));

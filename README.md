@@ -408,3 +408,46 @@ A conferência do cadastro (`CAD_ICMS`) e a aba Classificação usam o tipo de c
 - O alerta traz o quadro "Como a nota deveria sair": CST 20, redução de 33,3333%, alíquota de 18%, carga de 12%.
 - O reboque agrícola (8716.20) fica com o art. 12 (carga de 5,6%).
 - A Classificação fiscal mostra a mesma regra.
+
+## Vigência dos benefícios do RICMS/SP (08/12/2026)
+
+Os benefícios de SP que o portal aplica (cesta básica, carnes, hortifrutigranjeiros, arroz, feijão, leite, máquinas agrícolas, reboques e pneus do fabricante) vencem em 31/12/2026. A data de cada um fica numa tabela só, `VIG_SP` em `js/regras.js`.
+
+- Até 08/12/2026 SP não publicou decreto de prorrogação. O Convênio ICMS 131/2026 autoriza os estados a prorrogar até 31/12/2028.
+- Para notas a partir de 01/01/2027, a classificação passa a indicar a tributação normal (18%; máquinas agrícolas 12%) marcada como "conferir". Venda com CST de benefício gera o alerta **Benefício do RICMS/SP vencido** (um por produto por mês). A partir de 01/01/2027, o cabeçalho também mostra um aviso.
+- Quando o decreto sair, basta trocar a data `ate` do benefício em `VIG_SP`.
+
+## Código de benefício fiscal (cBenef), SP
+
+- SP exige o cBenef nos CST 20, 30, 40, 41, 50, 51, 53, 70 e 90. "SEM CBENEF" não é aceito desde 01/07/2026. SP099999 serve só para os CST 41 e 90 sem benefício (RC 34306/2026). O Simples Nacional também preenche.
+- **Sem código de benefício (cBenef)**: o item com esse CST saiu sem o código ou com "SEM CBENEF". O alerta sai um por produto por mês.
+- **cBenef diferente do esperado**: o código não bate com o benefício do NCM, ou SP099999 foi usado fora dos CST 41 e 90.
+- Códigos esperados:
+
+  | Benefício | cBenef |
+  |---|---|
+  | Cesta básica | SP020030 |
+  | Carnes | SP020740 |
+  | Hortifrutigranjeiros | SP010360 |
+  | Leite | SP011030 |
+  | Arroz e feijão a consumidor final | SP011680 e SP011690 |
+  | Máquinas agrícolas, CST 20 | SP020120 |
+  | Máquinas agrícolas, CST 51 (diferimento) | SP058811 |
+  | Reboques | SP020650 |
+  | Pneus do fabricante | SP020750 |
+
+- A tabela fica em `CBENEF_SP` (`js/regras.js`). A classificação fiscal e os quadros "Como a nota deveria sair" mostram o código.
+- O campo é lido do XML a partir desta versão. Notas importadas antes não têm o campo e não são conferidas; para conferir, é preciso importar os XMLs de novo.
+
+## 2027: CBS cobrada, PIS/COFINS extintos
+
+- **Notas de 2027 em diante**:
+  - PIS/COFINS ficam zerados na apuração e as pendências exclusivas deles somem.
+  - Nota emitida com PIS/COFINS destacado gera **PIS/COFINS em nota de 2027**.
+  - A aba "CBS e IBS" mostra o débito (vendas) e o crédito (compras) da CBS destacada nos XMLs. É uma estimativa para conferência.
+  - O cartão de PIS/COFINS dá lugar ao da CBS.
+- **Conferência do grupo IBSCBS nas vendas** (regime normal), a partir de 2026:
+  - **IBS/CBS sem o benefício do NCM**: o NCM tem redução de 60% ou alíquota zero, mas a nota usou cClassTrib 000001.
+  - **Alíquota de IBS/CBS**: IBS fora de 0,1% em 2026, ou fora de 0,05% estadual + 0,05% municipal em 2027 e 2028. Também sai quando a nota de 2027 manteve a CBS de teste de 0,9%.
+  - **Sem grupo IBS/CBS**: só para notas de 2027 em diante.
+- A alíquota de referência da CBS depende de resolução do Senado (o TCU calculou 11,3% para 2027; em 2027 e 2028 vale a de referência menos 0,1 ponto). Quando sair, preencha `CBS_ALIQ['2027']` em `js/regras.js` e o portal passa a conferir a alíquota da CBS item a item.

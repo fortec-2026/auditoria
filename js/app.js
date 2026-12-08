@@ -439,7 +439,14 @@ function kpi(nome, icone, d, c, extra) {
   return '<div class="card kpi"><div class="lbl"><span class="badge">' + icone + '</span>' + nome + '</div><div><div class="big num' + (saldo < 0 ? ' credor' : '') + '">' + m0(Math.abs(saldo)) + '</div><div class="state">' + (saldo >= 0 ? 'a recolher no período' : '<span class="credor">saldo credor no período</span>') + '</div></div>' +
     '<dl class="num"><dt>Débitos</dt><dd>' + m0(d) + '</dd><dt>Créditos</dt><dd>' + m0(c) + '</dd>' + (extra || '') + '</dl></div>';
 }
-function seloRevisao() { return '<span class="selo-rev" title="As regras de ICMS, ICMS-ST, PIS/COFINS e CBS/IBS usadas no portal são conferidas semanalmente com a legislação federal e a do estado da empresa. Esta é a data da última revisão.">' + I.ok + 'Regras fiscais revisadas em ' + esc(Regras.REVISAO) + ' conforme a legislação vigente</span>'; }
+function avisoVencidos() {
+  try {
+    var v = window.Regras && Regras.vencidos ? Regras.vencidos() : [];
+    if (!v.length) return '';
+    return '<span class="selo-venc" title="' + esc(v.map(function (x) { return x.d; }).join('; ')) + '">Benefícios do RICMS/SP vencidos em ' + v[0].ate.split('-').reverse().join('/') + ' sem prorrogação registrada: ' + v.length + ' regra(s) em conferência</span>';
+  } catch (e) { return ''; }
+}
+function seloRevisao() { return avisoVencidos() + '<span class="selo-rev" title="As regras de ICMS, ICMS-ST, PIS/COFINS e CBS/IBS usadas no portal são conferidas semanalmente com a legislação federal e a do estado da empresa. Esta é a data da última revisão.">' + I.ok + 'Regras fiscais revisadas em ' + esc(Regras.REVISAO) + ' conforme a legislação vigente</span>'; }
 function renderHeaderSub() {
   var sub = $('subtitle'); if (!sub) return;
   var e = S.emp, nome = e.meta.nome || nomeDe(e.notas, e.meta.cnpj) || fmtCnpj(e.meta.cnpj);
@@ -494,8 +501,11 @@ function renderMain() {
   } else {
   var A = comparativo(ds, T, S.cmpAlertas).atual;
   h += kpi('ICMS', I.doc, A.icmsD, A.icmsC, (T.icmsUso || T.ciap) ? '<dt>Uso, insumo e ativo (sem crédito)</dt><dd>' + m0(T.icmsUso + T.ciap) + '</dd>' : '');
+  if (ds.length && ds[0] >= '2027-01-01') h += kpi('CBS', I.pct, T.cbsD, T.cbsC, '<dt>PIS e COFINS</dt><dd>extintos em 2027</dd><dt>IBS destacado (teste)</dt><dd>' + m0(T.ibs) + '</dd>');
+  else {
   h += kpi('PIS', I.pct, A.pisD, A.pisC, '<dt>Destacado nas vendas</dt><dd>' + m0(T.pisDest) + '</dd>');
   h += kpi('COFINS', I.pct, A.cofD, A.cofC, '<dt>Destacado nas vendas</dt><dd>' + m0(T.cofDest) + '</dd>');
+  }
   }
   h += '<div class="card kpi' + (erros.length ? ' alert' : '') + '"><div class="lbl"><span class="badge">' + I.alert + '</span>Pendências</div><div><div class="big num">' + erros.length + '</div><div class="state">' + (erros.length === 1 ? 'erro' : 'erros') + ' · ' + alertas.length + ' ' + (alertas.length === 1 ? 'alerta' : 'alertas') + '</div></div>' +
     '<dl class="num"><dt>Erros de ICMS</dt><dd' + (eI ? ' class="errtxt"' : '') + '>' + eI + '</dd><dt>Erros de PIS/COFINS</dt><dd' + (eP ? ' class="errtxt"' : '') + '>' + eP + '</dd>' + (eS ? '<dt>Erros de ISS</dt><dd class="errtxt">' + eS + '</dd>' : '') + '<dt>Impacto estimado</dt><dd>' + m0(impacto) + '</dd></dl></div>';
@@ -520,7 +530,7 @@ function renderMain() {
     else if (regimeEmp() === 'simples') frase = 'No período, a receita de vendas e serviços soma ' + m0(T.vendas + T.servPrest) + ', sendo ' + m0(T.rMono + T.rSTpc) + ' de PIS/COFINS monofásico ou com ST e ' + m0(T.rSTicms) + ' com ICMS por substituição tributária, para segregar no PGDAS-D.';
     else {
       var cv = comparativo(ds, T, S.cmpAlertas), sI = cv.atual.icms, sPC = cv.atual.pis + cv.atual.cof, dif = (cv.corr.icms + cv.corr.pis + cv.corr.cof) - (cv.atual.icms + cv.atual.pis + cv.atual.cof);
-      frase = 'No período, o ICMS fecha ' + (sI < 0 ? 'com saldo credor de ' + m0(-sI) : 'com ' + m0(sI) + ' a recolher') + ' e PIS e COFINS ' + (sPC < 0 ? 'com saldo credor de ' + m0(-sPC) : 'somam ' + m0(sPC) + ' a recolher') + ', como as notas foram emitidas.';
+      frase = 'No período, o ICMS fecha ' + (sI < 0 ? 'com saldo credor de ' + m0(-sI) : 'com ' + m0(sI) + ' a recolher') + (ds.length && ds[0] >= '2027-01-01' ? ' e a CBS destacada soma ' + m0((T.cbsD || 0) - (T.cbsC || 0)) + ' (débito menos crédito; PIS e COFINS foram extintos em 2027)' : ' e PIS e COFINS ' + (sPC < 0 ? 'com saldo credor de ' + m0(-sPC) : 'somam ' + m0(sPC) + ' a recolher')) + ', como as notas foram emitidas.';
       if (erros.length) frase += ' Encontramos ' + erros.length + (erros.length === 1 ? ' erro' : ' erros') + ' nas notas' + (Math.abs(dif) >= 0.01 ? '; corrigindo, os tributos ' + (dif < 0 ? 'diminuem ' + m0(-dif) : 'aumentam ' + m0(dif)) : '') + '.';
       else frase += ' Nenhum erro em aberto.';
     }
@@ -529,7 +539,7 @@ function renderMain() {
   var notasF = S.res.notas.filter(function (n) { return ds.indexOf(n.dt) >= 0 && bate(S.q, [n.n, n.ch, n.parte.n, n.parte.c]); });
   var nPend = Object.values(S.res.produtos).filter(function (p) { return p.classe === 'pendente'; }).length;
   var tabs = [['apuracao', 'Resumo', ''], ['comparativo', 'Antes × depois', ''], ['pendencias', 'Pendências', '<span class="count' + (erros.length ? ' err' : '') + '">' + (erros.length + alertas.length) + '</span>'],
-    ['notas', 'Notas', '<span class="count">' + notasF.length + '</span>'], ['produtos', 'Produtos', '<span class="count' + (nPend ? ' err' : '') + '">' + (nPend ? nPend + ' sem classe' : Object.keys(S.res.produtos).length) + '</span>'], ['classif', 'Classificação fiscal', ''], ['servicos', 'Serviços e fretes', (function () { var n = Object.values(S.res.servicos).filter(function (x) { return x.classe === 'pendente'; }).length; return n ? '<span class="count">' + n + ' sem classe</span>' : ''; })()], ['difal', 'DIFAL', ''], ['stpr', 'ST Paraná', ''], ['reforma', 'IBS/CBS 2026', '']];
+    ['notas', 'Notas', '<span class="count">' + notasF.length + '</span>'], ['produtos', 'Produtos', '<span class="count' + (nPend ? ' err' : '') + '">' + (nPend ? nPend + ' sem classe' : Object.keys(S.res.produtos).length) + '</span>'], ['classif', 'Classificação fiscal', ''], ['servicos', 'Serviços e fretes', (function () { var n = Object.values(S.res.servicos).filter(function (x) { return x.classe === 'pendente'; }).length; return n ? '<span class="count">' + n + ' sem classe</span>' : ''; })()], ['difal', 'DIFAL', ''], ['stpr', 'ST Paraná', ''], ['reforma', (ds.length && ds[ds.length - 1] >= '2027-01-01' ? 'CBS e IBS' : 'IBS/CBS 2026'), '']];
   if (ufEmp() !== 'PR') tabs = tabs.filter(function (t) { return t[0] !== 'stpr'; });
   else tabs = tabs.map(function (t) { return t[0] === 'stpr' ? ['stpr', 'ST Paraná', (function () { var q = (S.res.stPR || []).filter(function (x) { return ds.indexOf(x.dt) >= 0 && !(x.stRet > 0.009) && x.dif > 0.009; }).length; return q ? '<span class="count err">' + q + '</span>' : ''; })()] : t; });
   if (S.tab === 'stpr' && ufEmp() !== 'PR') S.tab = 'apuracao';
@@ -672,14 +682,14 @@ function monoEmp() {
   if (!S._monoFn || S._monoFnDe !== S.emp) { var f = F.makeMono(cfgAtual().mono); S._monoFn = function (n) { return f(n); }; S._monoFnDe = S.emp; }
   return S._monoFn;
 }
-function classifDe(ncm, cest, destino, uf, contrib, importado) {
-  S._cls = S._cls || {}; var k = [ncm, cest, destino, uf, contrib, importado, regimeEmp()].join('|');
-  if (!S._cls[k]) S._cls[k] = Regras.classificar({ ncm: ncm, cest: cest, destino: destino, uf: uf, contribuinte: contrib, regime: regimeEmp(), importado: importado, mono: monoEmp() });
+function classifDe(ncm, cest, destino, uf, contrib, importado, dt) {
+  S._cls = S._cls || {}; var k = [ncm, cest, destino, uf, contrib, importado, regimeEmp(), (dt || '').slice(0, 7)].join('|');
+  if (!S._cls[k]) S._cls[k] = Regras.classificar({ ncm: ncm, cest: cest, destino: destino, uf: uf, contribuinte: contrib, regime: regimeEmp(), importado: importado, mono: monoEmp(), data: dt || undefined });
   return S._cls[k];
 }
 function blocoClassif(nome, b, extra) {
   var r = b.regra;
-  return '<div class="bloco cls"><div class="eyebrow">' + nome + '</div><b>' + esc(b.titulo) + '</b>' + (b.cst ? '<div class="small">CST/CSOSN ' + esc(b.cst) + (b.cClassTrib ? ' · cClassTrib ' + esc(b.cClassTrib) : '') + '</div>' : '') +
+  return '<div class="bloco cls"><div class="eyebrow">' + nome + '</div><b>' + esc(b.titulo) + '</b>' + (b.cst ? '<div class="small">CST/CSOSN ' + esc(b.cst) + (b.cClassTrib ? ' · cClassTrib ' + esc(b.cClassTrib) : '') + (b.cBenef ? ' · cBenef ' + esc(b.cBenef) : '') + '</div>' : '') +
     '<div class="small" style="color:var(--ink)">' + esc(b.texto || '') + '</div>' + (extra || '') +
     (r ? '<div class="small"><b>' + esc(r.d) + '.</b> ' + esc(r.l) + (r.n ? '. ' + esc(r.n) : '') + '</div>' : '') +
     (b.cond ? '<span><span class="pill alerta">Conferir a descrição do produto</span></span>' : '') + '</div>';
@@ -708,13 +718,14 @@ function produtosClassif(ds) {
       var cf = n.mod === '65' || n.indF === '1' || n.dIE !== '1', uf = n.dUF || 'SP', contrib = n.dIE === '1';
       if (cf) g.cf++;
       g.uf[uf] = 1;
-      var c = classifDe(it.ncm, it.cest, cf ? 'cf' : 'revenda', uf, contrib, ['1', '2', '3', '8'].indexOf(String(it.o)) >= 0);
+      var c = classifDe(it.ncm, it.cest, cf ? 'cf' : 'revenda', uf, contrib, ['1', '2', '3', '8'].indexOf(String(it.o)) >= 0, n.dt);
       if (c.erro) return;
       g.cP[it.cP || '–'] = 1; g.cI[it.cst || '–'] = 1;
       var base = it.vp - it.vd, carga = base > 0 ? Math.round(it.v / base * 1000) / 10 : 0; g.carga[carga] = 1;
       if (!g.c) g.c = c;
       // PIS/COFINS
-      if (regime !== 'simples') {
+      if (it.cb) (g.cb || (g.cb = {}))[String(it.cb).toUpperCase()] = 1;
+      if (regime !== 'simples' && !c.pc.extinto) {
         var esp = c.pc.cst, zeroE = esp === '04' || esp === '05' || esp === '06', zeroN = ['04', '05', '06'].indexOf(it.cP) >= 0;
         if ((zeroE !== zeroN || (!zeroE && ['07', '08', '09'].indexOf(it.cP) >= 0)) && !c.pc.cond) g.div.push('pc');
       }
@@ -767,8 +778,8 @@ function tabClassif(ds) {
     var nota = function (obj) { return Object.keys(obj).join(', '); };
     h += '<tr><td>' + esc(g.x) + '<div class="small">' + (g.venda ? 'Cód. ' + esc(g.cp || '–') : esc(g.forn)) + '</div></td><td class="mono" style="white-space:nowrap"><button type="button" class="link" data-cncm="' + esc(g.ncm) + '" data-ccest="' + esc(g.cest || '') + '">' + esc(g.ncm) + '</button>' + (g.cest ? '<div class="small">' + esc(g.cest) + '</div>' : '') + '</td>' +
       '<td class="r num">' + m0(g.v) + '<div class="small">' + g.n + (g.n === 1 ? ' item' : ' itens') + '</div></td>' +
-      '<td' + (dP ? ' class="errcell"' : '') + '><b>CST ' + esc(c.pc.cst) + '</b><div class="small">' + esc({ mono: 'Monofásico', st: 'ST', zero: 'Alíquota zero', normal: 'Tributado' }[c.pc.trat]) + '</div>' + (g.venda ? '<div class="small">Na nota: ' + esc(nota(g.cP)) + '</div>' : '') + '</td>' +
-      '<td' + (dI ? ' class="errcell"' : '') + '><b>' + esc(c.icms.titulo.replace('Substituição tributária: ICMS já recolhido na compra', 'ST (CST 60)')) + '</b>' + (g.venda ? '<div class="small">Na nota: CST ' + esc(nota(g.cI)) + ' · ' + esc(Object.keys(g.carga).map(function (x) { return String(x).replace('.', ',') + '%'; }).join(', ')) + '</div>' : '') + '</td>' +
+      '<td' + (dP ? ' class="errcell"' : '') + '>' + (c.pc.extinto ? '<b>Extintos</b>' : '<b>CST ' + esc(c.pc.cst) + '</b>') + '<div class="small">' + esc({ mono: 'Monofásico', st: 'ST', zero: 'Alíquota zero', normal: 'Tributado' }[c.pc.trat]) + '</div>' + (g.venda ? '<div class="small">Na nota: ' + esc(nota(g.cP)) + '</div>' : '') + '</td>' +
+      '<td' + (dI ? ' class="errcell"' : '') + '><b>' + esc(c.icms.titulo.replace('Substituição tributária: ICMS já recolhido na compra', 'ST (CST 60)')) + '</b>' + (c.icms.cBenef ? '<div class="small">cBenef ' + esc(c.icms.cBenef) + (g.venda && g.cb ? ' · na nota: ' + esc(nota(g.cb)) : '') + '</div>' : '') + (g.venda ? '<div class="small">Na nota: CST ' + esc(nota(g.cI)) + ' · ' + esc(Object.keys(g.carga).map(function (x) { return String(x).replace('.', ',') + '%'; }).join(', ')) + '</div>' : '') + '</td>' +
       '<td>' + (c.st.st === 'sim' ? '<span class="pill alerta">Sim</span>' : c.st.st === 'cest' ? '<span class="pill info">Depende do CEST</span>' : '<span class="small">Não</span>') + '</td>' +
       '<td>' + esc(c.cbs.titulo) + '<div class="small">cClassTrib ' + esc(c.cbs.cClassTrib) + '</div></td>' +
       (g.venda ? '<td>' + (g.div.length ? '<span class="pill erro">Divergente</span>' : (c.pc.cond || c.icms.cond || c.st.st === 'cest') ? '<span class="pill alerta">Conferir</span>' : '<span class="pill ok">Confere</span>') + '</td>' : '') + '</tr>';
@@ -927,8 +938,8 @@ function tabComparativo(ds, T) {
   return h;
 }
 
-var COD_TIT = { ST_SAIDA: 'Saída ainda como ST', ALIQ_INT: 'Alíquota interna', SEM_TRIB: 'Venda sem ICMS', ALIQ_INTER: 'Alíquota interestadual', ST_INTER: 'ST interestadual', MONO_TRIB: 'PIS/COFINS indevido na revenda', MONO_CST: 'CST monofásico', MONO_CST_ERR: 'CST de PIS/COFINS do monofásico', DEV_SEM_ICMS: 'Devolução sem o ICMS da compra', DEV_ALIQ: 'Alíquota da devolução', DEV_ST: 'Devolução de compra com ST', DEV_ST_INF: 'ICMS-ST na devolução', DEV_ST_INDEVIDO: 'Devolução com CST de ST indevido', DEV_ICMS_A_MAIS: 'Devolução com ICMS a mais', DEV_SEM_REF: 'Devolução sem nota referenciada', DEV_SEM_ORIG: 'Nota original da devolução', PC_CST_SAIDA: 'CST de PIS/COFINS na venda tributada', TEMA69: 'ICMS na base do PIS/COFINS', ST_FORN: 'Fornecedor reteve ST', ST60_FORN: 'Fornecedor emitiu como ST', ALIQ_FORN: 'Alíquota do fornecedor', ALIQ_INTER_FORN: 'Alíquota interestadual do fornecedor', ST_INTER_FORN: 'ST de outra UF', MONO_FORN: 'Monofásico na compra', INSUMO_MONO: 'Insumo monofásico', MONO_COND: 'Monofásico condicionado', CFOP_ST: 'CFOP de ST com ICMS normal', CFOP_FORN: 'CFOP de ST na nota do fornecedor', ICMS_ZERO_FORN: 'Tributado sem ICMS destacado', ST_INTER60_FORN: 'Interestadual sem ICMS após a ST', DUP_NF: 'Possível nota duplicada', PROD_PEND: 'Produto sem classificação', CTE_CALC: 'Cálculo do ICMS do frete', CTE_ALIQ: 'Alíquota do frete', CTE_SP: 'Alíquota do frete em SP', CTE_ST: 'Frete com ST', CTE_MONO: 'Frete de monofásico', CTE_SEM_NF: 'Frete sem a nota da compra', ISS_ALIQ: 'Alíquota do ISS', ISS_CALC: 'Cálculo do ISS', NFSE_PIS: 'PIS/COFINS do serviço', NFSE_CST: 'CST do serviço', SERV_PEND: 'Serviço sem classificação', ISS_RET: 'ISS retido a recolher', MONO_SN: 'Segregação no PGDAS-D', CAD_ICMS: 'ICMS do cadastro do produto', ICMS_CALC: 'Cálculo do ICMS', DIFAL: 'DIFAL', REM_ICMS: 'Remessa com ICMS indevido', REM_CST: 'CST da remessa', REM_PRAZO: 'Remessa sem retorno no prazo', REM_AMOSTRA: 'Amostra grátis com ICMS', REM_TRIB: 'Remessa tributada sem ICMS', REM_TRANSF: 'Transferência interestadual', REM_PC: 'PIS/COFINS em remessa', ENT_PF_CRED: 'Crédito em compra de pessoa física', RED_AGRO_SAIDA: 'Peça agrícola sem a redução para 5,6%', RED_8716_SAIDA: 'Reboque ou peça (NCM 8716) sem a redução para 12%', PC_LC224: 'Alíquota zero reduzida pela LC 224', PR_ST_ANTEC: 'Antecipação da ST no Paraná', PR_ST_MENOR: 'ST retida a menor (PR)', PR_ST_SAIDA: 'Venda com ICMS de item com ST (PR)', PR_ST_INDEV: 'CST 60 em item sem ST (PR)', PR_ST_RESS: 'Ressarcimento de ST (PR)' };
-var COD_IMP = { ST_SAIDA: 'icms', ALIQ_INT: 'icms', SEM_TRIB: 'icms', ALIQ_INTER: 'icms', ST_INTER: 'icms', ST_FORN: 'icms', ST60_FORN: 'icms', ALIQ_FORN: 'icms', ALIQ_INTER_FORN: 'icms', ST_INTER_FORN: 'icms', ICMS_CALC: 'icms', DIFAL: 'icms', MONO_TRIB: 'pc', MONO_CST: 'pc', MONO_CST_ERR: 'pc', DEV_SEM_ICMS: 'icms', DEV_ALIQ: 'icms', DEV_ST: 'icms', DEV_ST_INF: 'icms', DEV_ST_INDEVIDO: 'icms', DEV_ICMS_A_MAIS: 'icms', DEV_SEM_REF: 'icms', DEV_SEM_ORIG: 'icms', PC_CST_SAIDA: 'pc', TEMA69: 'pc', MONO_FORN: 'pc', INSUMO_MONO: 'pc', MONO_COND: 'pc', CFOP_ST: 'icms', CFOP_FORN: 'icms', ICMS_ZERO_FORN: 'icms', ST_INTER60_FORN: 'icms', DUP_NF: 'ambos', PROD_PEND: 'ambos', CTE_CALC: 'icms', CTE_ALIQ: 'icms', CTE_SP: 'icms', CTE_ST: 'icms', CTE_MONO: 'pc', CTE_SEM_NF: 'pc', ISS_ALIQ: 'iss', ISS_CALC: 'iss', NFSE_PIS: 'pc', NFSE_CST: 'pc', SERV_PEND: 'pc', ISS_RET: 'iss', CAD_ICMS: 'icms', MONO_SN: 'pc', REM_ICMS: 'icms', REM_CST: 'icms', REM_PRAZO: 'icms', REM_AMOSTRA: 'icms', REM_TRIB: 'icms', REM_TRANSF: 'icms', REM_PC: 'pc', ENT_PF_CRED: 'icms', RED_AGRO_SAIDA: 'icms', RED_8716_SAIDA: 'icms', PC_LC224: 'pc', PR_ST_ANTEC: 'icms', PR_ST_MENOR: 'icms', PR_ST_SAIDA: 'icms', PR_ST_INDEV: 'icms', PR_ST_RESS: 'icms' };
+var COD_TIT = { ST_SAIDA: 'Saída ainda como ST', ALIQ_INT: 'Alíquota interna', SEM_TRIB: 'Venda sem ICMS', ALIQ_INTER: 'Alíquota interestadual', ST_INTER: 'ST interestadual', MONO_TRIB: 'PIS/COFINS indevido na revenda', MONO_CST: 'CST monofásico', MONO_CST_ERR: 'CST de PIS/COFINS do monofásico', DEV_SEM_ICMS: 'Devolução sem o ICMS da compra', DEV_ALIQ: 'Alíquota da devolução', DEV_ST: 'Devolução de compra com ST', DEV_ST_INF: 'ICMS-ST na devolução', DEV_ST_INDEVIDO: 'Devolução com CST de ST indevido', DEV_ICMS_A_MAIS: 'Devolução com ICMS a mais', DEV_SEM_REF: 'Devolução sem nota referenciada', DEV_SEM_ORIG: 'Nota original da devolução', PC_CST_SAIDA: 'CST de PIS/COFINS na venda tributada', TEMA69: 'ICMS na base do PIS/COFINS', ST_FORN: 'Fornecedor reteve ST', ST60_FORN: 'Fornecedor emitiu como ST', ALIQ_FORN: 'Alíquota do fornecedor', ALIQ_INTER_FORN: 'Alíquota interestadual do fornecedor', ST_INTER_FORN: 'ST de outra UF', MONO_FORN: 'Monofásico na compra', INSUMO_MONO: 'Insumo monofásico', MONO_COND: 'Monofásico condicionado', CFOP_ST: 'CFOP de ST com ICMS normal', CFOP_FORN: 'CFOP de ST na nota do fornecedor', ICMS_ZERO_FORN: 'Tributado sem ICMS destacado', ST_INTER60_FORN: 'Interestadual sem ICMS após a ST', DUP_NF: 'Possível nota duplicada', PROD_PEND: 'Produto sem classificação', CTE_CALC: 'Cálculo do ICMS do frete', CTE_ALIQ: 'Alíquota do frete', CTE_SP: 'Alíquota do frete em SP', CTE_ST: 'Frete com ST', CTE_MONO: 'Frete de monofásico', CTE_SEM_NF: 'Frete sem a nota da compra', ISS_ALIQ: 'Alíquota do ISS', ISS_CALC: 'Cálculo do ISS', NFSE_PIS: 'PIS/COFINS do serviço', NFSE_CST: 'CST do serviço', SERV_PEND: 'Serviço sem classificação', ISS_RET: 'ISS retido a recolher', MONO_SN: 'Segregação no PGDAS-D', CAD_ICMS: 'ICMS do cadastro do produto', ICMS_CALC: 'Cálculo do ICMS', DIFAL: 'DIFAL', REM_ICMS: 'Remessa com ICMS indevido', REM_CST: 'CST da remessa', REM_PRAZO: 'Remessa sem retorno no prazo', REM_AMOSTRA: 'Amostra grátis com ICMS', REM_TRIB: 'Remessa tributada sem ICMS', REM_TRANSF: 'Transferência interestadual', REM_PC: 'PIS/COFINS em remessa', ENT_PF_CRED: 'Crédito em compra de pessoa física', RED_AGRO_SAIDA: 'Peça agrícola sem a redução para 5,6%', RED_8716_SAIDA: 'Reboque ou peça (NCM 8716) sem a redução para 12%', BENEF_VENCIDO: 'Benefício do RICMS/SP vencido', CBENEF_FALTA: 'Sem código de benefício (cBenef)', CBENEF_DIF: 'cBenef diferente do esperado', IBSCBS_FALTA: 'Sem grupo IBS/CBS', IBSCBS_RED: 'IBS/CBS sem o benefício do NCM', IBSCBS_SEMRED: 'IBS/CBS com redução a conferir', IBSCBS_ALIQ: 'Alíquota de IBS/CBS', PC_EXTINTO: 'PIS/COFINS em nota de 2027', PC_LC224: 'Alíquota zero reduzida pela LC 224', PR_ST_ANTEC: 'Antecipação da ST no Paraná', PR_ST_MENOR: 'ST retida a menor (PR)', PR_ST_SAIDA: 'Venda com ICMS de item com ST (PR)', PR_ST_INDEV: 'CST 60 em item sem ST (PR)', PR_ST_RESS: 'Ressarcimento de ST (PR)' };
+var COD_IMP = { ST_SAIDA: 'icms', ALIQ_INT: 'icms', SEM_TRIB: 'icms', ALIQ_INTER: 'icms', ST_INTER: 'icms', ST_FORN: 'icms', ST60_FORN: 'icms', ALIQ_FORN: 'icms', ALIQ_INTER_FORN: 'icms', ST_INTER_FORN: 'icms', ICMS_CALC: 'icms', DIFAL: 'icms', MONO_TRIB: 'pc', MONO_CST: 'pc', MONO_CST_ERR: 'pc', DEV_SEM_ICMS: 'icms', DEV_ALIQ: 'icms', DEV_ST: 'icms', DEV_ST_INF: 'icms', DEV_ST_INDEVIDO: 'icms', DEV_ICMS_A_MAIS: 'icms', DEV_SEM_REF: 'icms', DEV_SEM_ORIG: 'icms', PC_CST_SAIDA: 'pc', TEMA69: 'pc', MONO_FORN: 'pc', INSUMO_MONO: 'pc', MONO_COND: 'pc', CFOP_ST: 'icms', CFOP_FORN: 'icms', ICMS_ZERO_FORN: 'icms', ST_INTER60_FORN: 'icms', DUP_NF: 'ambos', PROD_PEND: 'ambos', CTE_CALC: 'icms', CTE_ALIQ: 'icms', CTE_SP: 'icms', CTE_ST: 'icms', CTE_MONO: 'pc', CTE_SEM_NF: 'pc', ISS_ALIQ: 'iss', ISS_CALC: 'iss', NFSE_PIS: 'pc', NFSE_CST: 'pc', SERV_PEND: 'pc', ISS_RET: 'iss', CAD_ICMS: 'icms', MONO_SN: 'pc', REM_ICMS: 'icms', REM_CST: 'icms', REM_PRAZO: 'icms', REM_AMOSTRA: 'icms', REM_TRIB: 'icms', REM_TRANSF: 'icms', REM_PC: 'pc', ENT_PF_CRED: 'icms', RED_AGRO_SAIDA: 'icms', RED_8716_SAIDA: 'icms', BENEF_VENCIDO: 'icms', CBENEF_FALTA: 'icms', CBENEF_DIF: 'icms', PC_EXTINTO: 'pc', PC_LC224: 'pc', PR_ST_ANTEC: 'icms', PR_ST_MENOR: 'icms', PR_ST_SAIDA: 'icms', PR_ST_INDEV: 'icms', PR_ST_RESS: 'icms' };
 var IMP_LBL = { icms: 'ICMS', pc: 'PIS/COFINS', iss: 'ISS', ambos: 'ICMS e PIS/COFINS' };
 function impDe(p) { return COD_IMP[p.cod] || 'ambos'; }
 function impOk(p) { var i = impDe(p); return S.fImp === 'todos' || i === S.fImp || i === 'ambos'; }
@@ -1378,12 +1389,29 @@ async function mudarTipoDifal(doc, tipo) {
   catch (err) { toast('Não foi possível salvar: ' + erroTexto(err)); }
 }
 function tabReforma(ds, T) {
+  if (ds.some(function (d) { return d >= '2027-01-01'; })) return tabReforma27(ds, T);
   var h = '<p class="note">Em 2026 a CBS (0,9%) e o IBS (0,1%) são destacados nas notas em caráter de teste. Os valores vêm do grupo IBS/CBS dos XMLs e são informativos: não alteram a apuração de ICMS, PIS e COFINS.</p>';
   h += '<div class="tscroll"><table><thead><tr><th>Mês</th><th class="r">CBS destacada</th><th class="r">IBS destacado</th><th class="r">Notas</th></tr></thead><tbody>';
   S.per.meses.forEach(function (m) { var x = m.dias.filter(function (d) { return ds.indexOf(d) >= 0; }); if (!x.length) return; var t = F.somaDias(S.res.dias, x); h += '<tr><td style="text-transform:capitalize">' + esc(mesNome(m.mes)) + '</td><td class="r num">' + m0(t.cbs) + '</td><td class="r num">' + m0(t.ibs) + '</td><td class="r num">' + docs(t) + '</td></tr>'; });
   h += '</tbody></table></div>';
   var emit = S.res.notas.filter(function (n) { return ds.indexOf(n.dt) >= 0 && n.dir === 'S' && n.proprio; }).length;
   if (!T.cbs && emit) h += '<div class="banner"><span class="grow">Nenhuma nota emitida no período traz o grupo IBS/CBS. Vale conferir a configuração do emissor.</span></div>';
+  return h;
+}
+/* 2027 em diante: CBS cobrada, PIS/COFINS extintos, IBS ainda em teste (0,05% estadual + 0,05% municipal) */
+function tabReforma27(ds, T) {
+  var aC = Regras.CBS_ALIQ && Regras.CBS_ALIQ['2027'];
+  var h = '<p class="note">Desde 01/01/2027 a CBS é cobrada e o PIS e a COFINS foram extintos (LC 214/2025). O IBS segue em teste até 2028 (0,05% estadual e 0,05% municipal). ' +
+    'O débito e o crédito abaixo vêm da CBS destacada nos XMLs: é uma estimativa para conferência, não a apuração oficial, que considera também o crédito de serviços, fretes e o pagamento pelo split payment. ' +
+    (aC ? 'Alíquota da CBS em 2027: ' + String(aC).replace('.', ',') + '%.' : 'A alíquota de referência ainda depende da resolução do Senado; o portal confere as reduções e o cClassTrib de cada item.') + '</p>';
+  h += '<div class="tscroll"><table><thead><tr><th>Mês</th><th class="r">CBS débito (vendas)</th><th class="r">CBS crédito (compras)</th><th class="r">CBS saldo</th><th class="r">IBS destacado</th></tr></thead><tbody>';
+  S.per.meses.forEach(function (m) { var x = m.dias.filter(function (d) { return ds.indexOf(d) >= 0; }); if (!x.length) return; var t = F.somaDias(S.res.dias, x);
+    h += '<tr><td style="text-transform:capitalize">' + esc(mesNome(m.mes)) + '</td><td class="r num">' + m0(t.cbsD || 0) + '</td><td class="r num">' + m0(t.cbsC || 0) + '</td><td class="r num">' + m0((t.cbsD || 0) - (t.cbsC || 0)) + '</td><td class="r num">' + m0(t.ibs) + '</td></tr>'; });
+  h += '</tbody></table></div>';
+  var emit = S.res.notas.filter(function (n) { return ds.indexOf(n.dt) >= 0 && n.dir === 'S' && n.proprio; }).length;
+  var semG = S.res.pend.filter(function (p) { return ds.indexOf(p.dt) >= 0 && /^IBSCBS_|^PC_EXTINTO/.test(p.cod); }).length;
+  if (!T.cbsD && emit) h += '<div class="banner"><span class="grow">Nenhuma nota emitida no período traz CBS. Desde 2027 a CBS é cobrada: confira o emissor com urgência.</span></div>';
+  else if (semG) h += '<div class="banner"><span class="grow">' + semG + (semG === 1 ? ' pendência' : ' pendências') + ' de IBS/CBS no período. Veja a aba Pendências.</span></div>';
   return h;
 }
 
@@ -1600,7 +1628,7 @@ async function baixarExcel() {
       ['ICMS débito', T.icmsD], ['ICMS crédito', T.icmsC], ['ICMS saldo (negativo = credor)', T.icmsD - T.icmsC], ['', ''],
       ['PIS débito', T.pisD], ['PIS crédito', T.pisC], ['PIS saldo', T.pisD - T.pisC], ['', ''],
       ['COFINS débito', T.cofD], ['COFINS crédito', T.cofC], ['COFINS saldo', T.cofD - T.cofC], ['', ''],
-      ['ISS a recolher (prestados)', T.issDev], ['ISS retido a recolher (tomados)', T.issRetTom], ['CBS destacada (informativo)', T.cbs], ['IBS destacado (informativo)', T.ibs], ['', ''],
+      ['ISS a recolher (prestados)', T.issDev], ['ISS retido a recolher (tomados)', T.issRetTom], ['CBS débito (vendas)', T.cbsD || 0], ['CBS crédito (compras)', T.cbsC || 0], ['IBS destacado (informativo)', T.ibs], ['', ''],
       ['Erros em aberto', abertas.filter(function (p) { return p.sev === 'erro'; }).length], ['Alertas em aberto', abertas.filter(function (p) { return p.sev === 'alerta'; }).length]];
     abas.push({ nome: 'Resumo', titulo: tit, filtro: false, cols: [{ t: 'Item', w: 38 }, { t: 'Valor', w: 18, f: 'din' }],
       rows: rs.map(function (r) { return [r[0], typeof r[1] === 'number' && r[0].indexOf('Erros') < 0 && r[0].indexOf('Alertas') < 0 ? r[1] : (r[1] === '' ? '' : String(r[1]))]; }) });

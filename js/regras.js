@@ -3,7 +3,7 @@
    A regra de prefixo mais longo vence. É orientação: o escritório revisa antes de valer para o cliente. */
 var Regras = (function () {
   // Data da última revisão das regras pela legislação vigente (atualizar a cada revisão aprovada)
-  var REVISAO = '12/11/2026';
+  var REVISAO = '08/12/2026';
   function R(o) { return o; }
 
   /* ---------- PIS/COFINS (revenda pelo comércio, Lucro Real ou Presumido) ---------- */
@@ -53,32 +53,58 @@ var Regras = (function () {
   ];
   var SELETIVO = ['2203', '2204', '2205', '2206', '2208', '24', '220210'];
 
+  /* Alíquota da CBS por ano (sem redução). A de referência sai de resolução do Senado (TCU calculou 11,3% para 2027);
+     em 2027 e 2028 a CBS é a de referência menos 0,1 ponto. Preencher quando a resolução sair, ex.: CBS_ALIQ['2027'] = 11.2. */
+  var CBS_ALIQ = {};
+  /* ---------- Vigência dos benefícios do RICMS/SP ----------
+     Quase todos vencem em 31/12/2026. Até 08/12/2026 SP não publicou decreto de prorrogação
+     (o Convênio ICMS 131/2026 autoriza até 31/12/2028). Quando o decreto sair, troque só a data "ate" aqui. */
+  var VIG_SP = {
+    cesta: { ate: '2026-12-31', d: 'cesta básica (Anexo II, art. 3º)' },
+    carnes: { ate: '2026-12-31', d: 'carnes (Anexo II, art. 74)' },
+    hortifruti: { ate: '2026-12-31', d: 'hortifrutigranjeiros e ovos (Anexo I, art. 36)' },
+    arroz: { ate: '2026-12-31', d: 'arroz (Anexo I, art. 168)' },
+    feijao: { ate: '2026-12-31', d: 'feijão (Anexo I, art. 169)' },
+    leite: { ate: '2026-12-31', d: 'leite pasteurizado (Anexo I, art. 103)' },
+    agro: { ate: '2026-12-31', d: 'máquinas e implementos agrícolas (Anexo II, art. 12)' },
+    reboques: { ate: '2026-12-31', d: 'reboques e suas partes (Anexo II, art. 65)' },
+    pneusFab: { ate: '2026-12-31', d: 'pneus e câmaras do fabricante (Anexo II, art. 75)' }
+  };
+  /* Código de benefício fiscal (cBenef) de SP para cada benefício (tabela da SEFAZ/SP, versão 01/09/2026).
+     SP é obrigatório para os CST com benefício; "SEM CBENEF" não é aceito desde 01/07/2026. SP099999 só para CST 41 e 90 sem benefício. */
+  var CBENEF_SP = { cesta: 'SP020030', carnes: 'SP020740', hortifruti: 'SP010360', leite: 'SP011030', agro: 'SP020120', reboques: 'SP020650', pneusFab: 'SP020750',
+    arroz: { cf: 'SP011680', rev: 'SP020030' }, feijao: { cf: 'SP011690', rev: 'SP020030' } };
+  function cbenefDe(k, cf) { var c = CBENEF_SP[k]; if (!c) return ''; return typeof c === 'string' ? c : (cf ? c.cf : c.rev); }
+  function vigente(k, dt) { var v = VIG_SP[k]; if (!v) return true; var d = dt ? String(dt).slice(0, 10) : new Date().toISOString().slice(0, 10); return d <= v.ate; }
+  function vencidos(dt) { return Object.keys(VIG_SP).filter(function (k) { return !vigente(k, dt); }).map(function (k) { return VIG_SP[k]; }); }
+  function brDt(s) { return s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4); }
+
   /* ---------- ICMS/SP: tratamento nas saídas internas ---------- */
   var ICMS = [
-    R({ t: 'isento', p: ['0701', '0702', '0703', '0704', '0705', '0706', '0707', '0708', '0709', '0714', '0803', '0804', '0805', '0806', '0807', '0809', '0810', '040721', '040729'], x: ['08062', '0709599'], d: 'Hortifrutigranjeiros em estado natural e ovos', l: 'RICMS/SP, Anexo I, art. 36; Lei 16.887/2018', cst: '40', n: 'Vale para o produto em estado natural ou minimamente processado, sem cozimento nem adição de outros produtos. Congelados, secos e industrializados são tributados.' }),
-    R({ t: 'isentoCF', p: ['1006'], d: 'Arroz', l: 'RICMS/SP, Anexo I, art. 168 (até 31/12/2026); para revenda, Anexo II, art. 3º, XXVI', cst: '40', red: 7 }),
-    R({ t: 'isentoCF', p: ['071333', '071335'], d: 'Feijão', l: 'RICMS/SP, Anexo I, art. 169 (até 31/12/2026); para revenda, Anexo II, art. 3º, XXVII', cst: '40', red: 7 }),
-    R({ t: 'red', red: 7, redCF: 11, p: ['0201', '0202', '0203', '0204', '0206', '0207', '0208', '0209', '0210'], d: 'Carnes e produtos comestíveis do abate (frescos, resfriados, congelados, salgados, secos ou temperados)', l: 'RICMS/SP, Anexo II, art. 74 (até 31/12/2026)', txt: 'Redução da base de cálculo: carga de 11% na venda a consumidor final e de 7% nas demais saídas internas (RICMS/SP, Anexo II, art. 74), válida até 31/12/2026.', n: 'Carne defumada ou industrializada fica fora da redução (SEFAZ/SP, RC 32410/2025: a lista é interpretada literalmente).' }),
-    R({ t: 'red', red: 7, p: ['04021', '04022'], d: 'Leite em pó', l: 'RICMS/SP, Anexo II, art. 3º, II' }),
-    R({ t: 'isento', p: ['04011090', '04012090'], d: 'Leite cru, pasteurizado ou reidratado', l: 'RICMS/SP, Anexo I, art. 103 (até 31/12/2026)', cst: '40', cond: true, n: 'Leite fermentado, longa vida (UHT) e outros lácteos ficam fora.' }),
+    R({ vig: 'hortifruti', t: 'isento', p: ['0701', '0702', '0703', '0704', '0705', '0706', '0707', '0708', '0709', '0714', '0803', '0804', '0805', '0806', '0807', '0809', '0810', '040721', '040729'], x: ['08062', '0709599'], d: 'Hortifrutigranjeiros em estado natural e ovos', l: 'RICMS/SP, Anexo I, art. 36; Lei 16.887/2018', cst: '40', n: 'Vale para o produto em estado natural ou minimamente processado, sem cozimento nem adição de outros produtos. Congelados, secos e industrializados são tributados.' }),
+    R({ vig: 'arroz', t: 'isentoCF', p: ['1006'], d: 'Arroz', l: 'RICMS/SP, Anexo I, art. 168 (até 31/12/2026); para revenda, Anexo II, art. 3º, XXVI', cst: '40', red: 7 }),
+    R({ vig: 'feijao', t: 'isentoCF', p: ['071333', '071335'], d: 'Feijão', l: 'RICMS/SP, Anexo I, art. 169 (até 31/12/2026); para revenda, Anexo II, art. 3º, XXVII', cst: '40', red: 7 }),
+    R({ vig: 'carnes', t: 'red', red: 7, redCF: 11, p: ['0201', '0202', '0203', '0204', '0206', '0207', '0208', '0209', '0210'], d: 'Carnes e produtos comestíveis do abate (frescos, resfriados, congelados, salgados, secos ou temperados)', l: 'RICMS/SP, Anexo II, art. 74 (até 31/12/2026)', txt: 'Redução da base de cálculo: carga de 11% na venda a consumidor final e de 7% nas demais saídas internas (RICMS/SP, Anexo II, art. 74), válida até 31/12/2026.', n: 'Carne defumada ou industrializada fica fora da redução (SEFAZ/SP, RC 32410/2025: a lista é interpretada literalmente).' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['04021', '04022'], d: 'Leite em pó', l: 'RICMS/SP, Anexo II, art. 3º, II' }),
+    R({ vig: 'leite', t: 'isento', p: ['04011090', '04012090'], d: 'Leite cru, pasteurizado ou reidratado', l: 'RICMS/SP, Anexo I, art. 103 (até 31/12/2026)', cst: '40', cond: true, n: 'Leite fermentado, longa vida (UHT) e outros lácteos ficam fora.' }),
     R({ t: 'aliq', a: 18, p: ['04011010', '04012010'], d: 'Leite longa vida (UHT)', l: 'RICMS/SP, art. 52, I; Anexo II, art. 3º, II, hoje só alcança o leite em pó', cond: true, n: 'O leite longa vida saiu da cesta básica do art. 3º, II. Na venda a consumidor final segue a alíquota de 18%. O fabricante tem crédito outorgado (Anexo III, art. 32) e o fabricante ou atacadista pode vender a contribuinte com carga de 12% (Anexo II, art. 39): compras a 12% são corretas.' }),
-    R({ t: 'red', red: 7, p: ['09012'], d: 'Café torrado e moído', l: 'RICMS/SP, Anexo II, art. 3º, III' }),
-    R({ t: 'red', red: 7, p: ['1507', '1508', '1510', '1511', '1512', '1513', '1514', '1515'], d: 'Óleos vegetais comestíveis', l: 'RICMS/SP, Anexo II, art. 3º, IV', n: 'Azeite de oliva fica fora.' }),
-    R({ t: 'red', red: 7, p: ['170114', '170199'], d: 'Açúcar cristal ou refinado', l: 'RICMS/SP, Anexo II, art. 3º, V' }),
-    R({ t: 'red', red: 7, p: ['110220', '110313', '110419', '110423'], d: 'Fubá e farinha de milho', l: 'RICMS/SP, Anexo II, art. 3º, VII' }),
-    R({ t: 'red', red: 7, p: ['0302', '0303', '0304'], d: 'Peixes', l: 'RICMS/SP, Anexo II, art. 3º, VIII' }),
-    R({ t: 'red', red: 7, p: ['040510', '151710', '151790'], d: 'Manteiga, margarina e creme vegetal', l: 'RICMS/SP, Anexo II, art. 3º, IX', cond: true, n: 'O NCM 1517.90 também tem outros produtos, que seguem 18%.' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['09012'], d: 'Café torrado e moído', l: 'RICMS/SP, Anexo II, art. 3º, III' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['1507', '1508', '1510', '1511', '1512', '1513', '1514', '1515'], d: 'Óleos vegetais comestíveis', l: 'RICMS/SP, Anexo II, art. 3º, IV', n: 'Azeite de oliva fica fora.' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['170114', '170199'], d: 'Açúcar cristal ou refinado', l: 'RICMS/SP, Anexo II, art. 3º, V' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['110220', '110313', '110419', '110423'], d: 'Fubá e farinha de milho', l: 'RICMS/SP, Anexo II, art. 3º, VII' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['0302', '0303', '0304'], d: 'Peixes', l: 'RICMS/SP, Anexo II, art. 3º, VIII' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['040510', '151710', '151790'], d: 'Manteiga, margarina e creme vegetal', l: 'RICMS/SP, Anexo II, art. 3º, IX', cond: true, n: 'O NCM 1517.90 também tem outros produtos, que seguem 18%.' }),
     R({ t: 'aliq', a: 18, p: ['0406'], d: 'Queijos', l: 'RICMS/SP, art. 52, I (Anexo II, art. 51, revogado desde 01/04/2021)', n: 'A redução para mussarela, prato e minas acabou em 01/04/2021. Compras de fabricante ou atacadista com carga de 12% são corretas (Anexo II, art. 39), mas a venda a consumidor final é a 18%.' }),
-    R({ t: 'red', red: 7, p: ['070320'], d: 'Alho', l: 'RICMS/SP, Anexo II, art. 3º, VI', n: 'O alho não está na isenção dos hortifrutigranjeiros (Anexo I, art. 36).' }),
-    R({ t: 'red', red: 7, p: ['190531'], d: 'Biscoitos e bolachas de trigo sem cacau, recheio, cobertura ou manteiga (cream cracker, água e sal, maria e similares)', l: 'RICMS/SP, Anexo II, art. 3º, XX', cond: true, n: 'Biscoitos recheados, com cobertura, chocolate ou manteiga seguem 18%.' }),
-    R({ t: 'red', red: 7, p: ['160241', '160249'], d: 'Apresuntado', l: 'RICMS/SP, Anexo II, art. 3º, X', cond: true, n: 'Presunto e outras preparações de carne do mesmo NCM seguem 18%.' }),
-    R({ t: 'red', red: 7, p: ['220110'], d: 'Água mineral em garrafão retornável de 10 ou 20 litros', l: 'RICMS/SP, Anexo II, art. 3º, XXV', cond: true, n: 'Outras embalagens de água seguem 18%.' }),
-    R({ t: 'red', red: 7, p: ['0808'], d: 'Maçãs e peras', l: 'RICMS/SP, Anexo II, art. 3º, XI' }),
-    R({ t: 'red', red: 7, p: ['190590'], d: 'Pão francês, de forma e bisnaga', l: 'RICMS/SP, Anexo II, art. 3º, XIV e XXI', cond: true, n: 'Bolos e outros produtos de padaria do mesmo NCM: 18%.' }),
-    R({ t: 'red', red: 7, p: ['1001', '110100', '190120', '190211', '190219'], d: 'Trigo, farinha de trigo, pré-misturas e massas não cozidas', l: 'RICMS/SP, Anexo II, art. 3º, XVI a XX', n: 'Na compra interestadual, o crédito fica limitado a 7%.' }),
-    R({ t: 'red', red: 7, p: ['110620', '2501', '021020', '1601', '160413', '2209'], d: 'Farinha de mandioca, sal, charque, embutidos (linguiça, salsicha, mortadela), sardinha em lata e vinagre', l: 'RICMS/SP, Anexo II, art. 3º, XXII e XXIII' }),
-    R({ t: 'red', red: 12, p: ['8716'], d: 'Reboques, semirreboques, outros veículos não autopropulsados e suas partes', l: 'RICMS/SP, Anexo II, art. 65, III (até 31/12/2026)', cond: true, txt: 'Alíquota de 18% com redução da base de cálculo para carga de 12% (base de 66,67% do valor), válida até 31/12/2026, também na venda do revendedor (SEFAZ/SP, RC 32023/2025). Não exige estorno do crédito da compra (art. 65, § 1º).', n: 'Confirme se o produto está corretamente classificado no NCM 8716; reboque agrícola (8716.20) tem carga de 5,6% pelo art. 12 do Anexo II.' }),
-    R({ t: 'red', red: 5.6, p: ['8201', '8432', '8433', '8436', '870191', '870192', '870193', '870194', '870195', '871620'], d: 'Máquinas e implementos agrícolas e suas partes e peças (Convênio ICMS 52/91, Anexo II)', l: 'RICMS/SP, art. 54, V, e Anexo II, art. 12, IV (até 31/12/2026)', cond: true, txt: 'Alíquota de 12% com redução da base de cálculo para carga de 5,6% (base de 46,67% do valor), válida até 31/12/2026. Posição da SEFAZ/SP: na venda a consumidor final, contribuinte ou não, vale a redução (RC 29618/2024); a lista é taxativa, só para os produtos descritos e classificados no convênio (RC 19194/2019). Na venda a estabelecimento rural contribuinte (produtor rural), cabe o diferimento do Decreto 51.608/2007, que prevalece sobre a redução (CST 51).', n: 'Confirme se o produto corresponde à descrição do Anexo II do Convênio ICMS 52/91; fora dele, 18%.' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['070320'], d: 'Alho', l: 'RICMS/SP, Anexo II, art. 3º, VI', n: 'O alho não está na isenção dos hortifrutigranjeiros (Anexo I, art. 36).' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['190531'], d: 'Biscoitos e bolachas de trigo sem cacau, recheio, cobertura ou manteiga (cream cracker, água e sal, maria e similares)', l: 'RICMS/SP, Anexo II, art. 3º, XX', cond: true, n: 'Biscoitos recheados, com cobertura, chocolate ou manteiga seguem 18%.' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['160241', '160249'], d: 'Apresuntado', l: 'RICMS/SP, Anexo II, art. 3º, X', cond: true, n: 'Presunto e outras preparações de carne do mesmo NCM seguem 18%.' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['220110'], d: 'Água mineral em garrafão retornável de 10 ou 20 litros', l: 'RICMS/SP, Anexo II, art. 3º, XXV', cond: true, n: 'Outras embalagens de água seguem 18%.' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['0808'], d: 'Maçãs e peras', l: 'RICMS/SP, Anexo II, art. 3º, XI' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['190590'], d: 'Pão francês, de forma e bisnaga', l: 'RICMS/SP, Anexo II, art. 3º, XIV e XXI', cond: true, n: 'Bolos e outros produtos de padaria do mesmo NCM: 18%.' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['1001', '110100', '190120', '190211', '190219'], d: 'Trigo, farinha de trigo, pré-misturas e massas não cozidas', l: 'RICMS/SP, Anexo II, art. 3º, XVI a XX', n: 'Na compra interestadual, o crédito fica limitado a 7%.' }),
+    R({ vig: 'cesta', t: 'red', red: 7, p: ['110620', '2501', '021020', '1601', '160413', '2209'], d: 'Farinha de mandioca, sal, charque, embutidos (linguiça, salsicha, mortadela), sardinha em lata e vinagre', l: 'RICMS/SP, Anexo II, art. 3º, XXII e XXIII' }),
+    R({ vig: 'reboques', t: 'red', red: 12, p: ['8716'], d: 'Reboques, semirreboques, outros veículos não autopropulsados e suas partes', l: 'RICMS/SP, Anexo II, art. 65, III (até 31/12/2026)', cond: true, txt: 'Alíquota de 18% com redução da base de cálculo para carga de 12% (base de 66,67% do valor), válida até 31/12/2026, também na venda do revendedor (SEFAZ/SP, RC 32023/2025). Não exige estorno do crédito da compra (art. 65, § 1º).', n: 'Confirme se o produto está corretamente classificado no NCM 8716; reboque agrícola (8716.20) tem carga de 5,6% pelo art. 12 do Anexo II.' }),
+    R({ vig: 'agro', semBenef: 12, t: 'red', red: 5.6, p: ['8201', '8432', '8433', '8436', '870191', '870192', '870193', '870194', '870195', '871620'], d: 'Máquinas e implementos agrícolas e suas partes e peças (Convênio ICMS 52/91, Anexo II)', l: 'RICMS/SP, art. 54, V, e Anexo II, art. 12, IV (até 31/12/2026)', cond: true, txt: 'Alíquota de 12% com redução da base de cálculo para carga de 5,6% (base de 46,67% do valor), válida até 31/12/2026. Posição da SEFAZ/SP: na venda a consumidor final, contribuinte ou não, vale a redução (RC 29618/2024); a lista é taxativa, só para os produtos descritos e classificados no convênio (RC 19194/2019). Na venda a estabelecimento rural contribuinte (produtor rural), cabe o diferimento do Decreto 51.608/2007, que prevalece sobre a redução (CST 51).', n: 'Confirme se o produto corresponde à descrição do Anexo II do Convênio ICMS 52/91; fora dele, 18%.' }),
     R({ t: 'aliq', a: 12, p: ['330610', '96032100'], d: 'Creme dental e escova de dente', l: 'RICMS/SP, art. 54, XVIII' }),
     R({ t: 'aliq', a: 20, fecoep: 2, p: ['2203'], d: 'Cerveja e chope', l: 'RICMS/SP, art. 54-A; adicional de 2% (FECOEP), art. 56-C' }),
     R({ t: 'aliq', a: 25, p: ['2204', '2205', '2208'], d: 'Vinhos e destilados', l: 'RICMS/SP, art. 55, II' }),
@@ -164,6 +190,12 @@ var Regras = (function () {
 
     /* ICMS */
     var ri = acha(ICMS, ncm), rst = acha(ST, ncm), icms = { regra: ri, cond: !!(ri && ri.cond) };
+    if (ri && ri.vig && !vigente(ri.vig, o.data)) {
+      var vv = VIG_SP[ri.vig];
+      icms.vencido = 'O benefício de ' + vv.d + ' valia até ' + brDt(vv.ate) + ' e não há decreto de prorrogação registrado no portal. Sem ele, vale a tributação normal' + (ri.semBenef ? ' (alíquota de ' + ri.semBenef + '%, RICMS/SP, art. 54, V)' : '') + '. Se o decreto já saiu, avise a RG Fiscal para atualizar a regra.';
+      ri = ri.semBenef ? { t: 'aliq', a: ri.semBenef, d: ri.d, l: 'RICMS/SP, art. 54, V (benefício do Anexo II, art. 12, vencido)' } : null;
+      icms.regra = ri; icms.cond = true;
+    }
     var st = { regra: rst, st: rst ? rst.st : 'nao' };
     var hoje = o.data ? new Date(o.data) : new Date(), fimSRE52 = new Date(2027, 1, 1);
     if (rst && rst.ate) {
@@ -180,6 +212,7 @@ var Regras = (function () {
       if (hoje < fimSRE52) { st.st = 'sim'; st.regra = { d: 'Materiais de construção', l: 'Portaria CAT 68/2019, Anexo XVII', n: 'Na ST até 31/01/2027; sai em 01/02/2027 (Portaria SRE 52/2026). O estoque segue a Portaria CAT 28/2020.' }; }
       else st.regra = { st: 'nao', desde: '01/02/2027', d: 'Materiais de construção (antigo Anexo XVII da Portaria CAT 68/2019)', l: 'Portaria SRE 52/2026, art. 1º, I, "b"' };
     }
+    var vigK = ri && ri.vig && !icms.vencido ? ri.vig : '';
     if (interna) {
       if (st.st === 'sim') {
         icms.titulo = 'Substituição tributária: ICMS já recolhido na compra';
@@ -195,8 +228,9 @@ var Regras = (function () {
       } else {
         var a = ri && ri.t === 'aliq' ? ri.a : 18;
         icms.titulo = 'Tributado a ' + a + '%' + (ri && ri.fecoep && cf ? ' + 2% FECOEP' : ''); icms.cst = simples ? '102' : '00'; icms.carga = a;
-        icms.texto = 'Alíquota interna de ' + a + '%' + (ri && ri.fecoep ? '; na venda a consumidor final soma o adicional de 2% do FECOEP' : '') + '.' + (st.regra && st.st === 'nao' && st.regra.desde ? ' Produto fora da ST desde ' + st.regra.desde + ': a venda destaca o ICMS próprio e a compra gera crédito.' : '');
+        icms.texto = (icms.vencido ? icms.vencido + ' ' : '') + 'Alíquota interna de ' + a + '%' + (ri && ri.fecoep ? '; na venda a consumidor final soma o adicional de 2% do FECOEP' : '') + '.' + (st.regra && st.st === 'nao' && st.regra.desde ? ' Produto fora da ST desde ' + st.regra.desde + ': a venda destaca o ICMS próprio e a compra gera crédito.' : '');
       }
+      if (vigK && st.st !== 'sim') { icms.cBenef = cbenefDe(vigK, cf); }
     } else {
       var inter = o.importado ? 4 : (INTER7.indexOf(o.uf) >= 0 ? 7 : 12);
       icms.titulo = 'Interestadual: ' + inter + '%'; icms.cst = simples ? '102' : '00'; icms.carga = inter;
@@ -208,6 +242,10 @@ var Regras = (function () {
     /* IPI */
     var ipi = { titulo: 'Não incide na revenda', texto: 'O comércio varejista e atacadista não é contribuinte do IPI (não equiparado a industrial). O IPI pago na compra entra no custo' + (regime === 'real' ? ' e na base do crédito de PIS/COFINS.' : '.') };
 
+    if (o.data && String(o.data).slice(0, 10) >= '2027-01-01') {
+      pc.extinto = true; pc.titulo = 'Extintos desde 01/01/2027'; pc.cst = '';
+      pc.texto = 'PIS e COFINS foram extintos em 01/01/2027 (LC 214/2025) e substituídos pela CBS. Notas de 2027 não destacam PIS/COFINS' + (simples ? '; no Simples Nacional a CBS entra no DAS no lugar deles.' : '; o débito e o crédito passam a ser de CBS.') + (tpc !== 'normal' ? ' O tratamento anterior (' + (tpc === 'mono' ? 'monofásico' : tpc === 'st' ? 'ST' : 'alíquota zero') + ') não passa para a CBS: vale o que a LC 214/2025 diz para o NCM.' : '');
+    }
     /* CBS/IBS */
     var rc = acha(CBS, ncm), red = rc ? rc.r : 0;
     var cbs = { regra: rc, reducao: red, cond: !!(rc && rc.cond) };
@@ -215,7 +253,13 @@ var Regras = (function () {
     cbs.cst = red === 100 ? '200' : red === 60 ? '200' : '000';
     cbs.cClassTrib = rc ? rc.ct || '' : '000001';
     var f = (100 - red) / 100;
-    cbs.texto = 'Em 2026 (ano de teste): CBS ' + fmt(0.9 * f) + '% e IBS ' + fmt(0.1 * f) + '%, só destacados na nota. A partir de 2027 a CBS passa a ser cobrada' + (red ? ' com o mesmo benefício' : '') + '.';
+    var anoC = o.data ? String(o.data).slice(0, 4) : String(new Date().getFullYear());
+    if (anoC >= '2027' && anoC <= '2028') {
+      var aR = CBS_ALIQ[anoC];
+      cbs.texto = 'Em ' + anoC + ': CBS cobrada ' + (aR ? 'a ' + fmt(aR * f) + '%' + (red ? ' (' + fmt(aR) + '% com a redução de ' + red + '%)' : '') : 'pela alíquota de referência fixada pelo Senado (menos 0,1 ponto)' + (red ? ', com ' + (red === 100 ? 'alíquota zero' : 'redução de ' + red + '%') : '')) +
+        '; IBS de ' + fmt(0.05 * f) + '% estadual e ' + fmt(0.05 * f) + '% municipal. PIS e COFINS extintos.';
+      cbs.titulo = (red === 100 ? 'Alíquota zero' : red === 60 ? 'Redução de 60%' : 'Alíquota padrão') + ' · CBS cobrada';
+    } else cbs.texto = 'Em 2026 (ano de teste): CBS ' + fmt(0.9 * f) + '% e IBS ' + fmt(0.1 * f) + '%, só destacados na nota. A partir de 2027 a CBS passa a ser cobrada' + (red ? ' com o mesmo benefício' : '') + '.';
     if (SELETIVO.some(function (p) { return ncm.indexOf(p) === 0; })) cbs.texto += ' Sujeito também ao Imposto Seletivo a partir de 2027.';
 
     res.pc = pc; res.icms = icms; res.st = st; res.ipi = ipi; res.cbs = cbs;
@@ -254,5 +298,5 @@ var Regras = (function () {
     var bc = (v - io) / (1 - interna / 100);
     return { bc: r2(bc), difal: r2(bc * interna / 100 - io) };
   }
-  return { classificar: classificar, REVISAO: REVISAO, CST_PC: CST_PC, DIFAL_UF: DIFAL_UF, interDeSP: interDeSP, difalSaida: difalSaida, difalEntrada: difalEntrada };
+  return { vigente: vigente, CBS_ALIQ: CBS_ALIQ, cbenefDe: cbenefDe, CBENEF_SP: CBENEF_SP, vencidos: vencidos, VIG_SP: VIG_SP, classificar: classificar, REVISAO: REVISAO, CST_PC: CST_PC, DIFAL_UF: DIFAL_UF, interDeSP: interDeSP, difalSaida: difalSaida, difalEntrada: difalEntrada };
 })();
