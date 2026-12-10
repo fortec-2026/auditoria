@@ -976,7 +976,7 @@ var Fiscal = (function () {
               if (ano27 && !aC && Math.abs(it.gIbs.pC - 0.9) < 0.001 && !issues.some(function (p) { return p.cod === 'IBSCBS_ALIQ' && /CBS a 0,9%/.test(p.msg); }))
                 issue('alerta', it, 'IBSCBS_ALIQ', 'CBS a 0,9%, a alíquota de teste de 2026. Desde 01/01/2027 a CBS é cobrada pela alíquota de referência fixada pelo Senado (menos 0,1 ponto em 2027 e 2028). Atualizar o emissor.', 0);
               else if (aC && it.gIbs.pC > 0 && Math.abs(it.gIbs.pC - aC) > 0.001 && !issues.some(function (p) { return p.cod === 'IBSCBS_ALIQ' && /Alíquota de CBS/.test(p.msg); }))
-                issue('alerta', it, 'IBSCBS_ALIQ', 'Alíquota de CBS na nota: ' + it.gIbs.pC + '%. Para ' + nt.dt.slice(0, 4) + ' a alíquota é ' + String(aC).replace('.', ',') + '%' + (redE ? ' (antes da redução de ' + redE + '%)' : '') + '.', 0);
+                issue('alerta', it, 'IBSCBS_ALIQ', 'Alíquota de CBS na nota: ' + String(it.gIbs.pC).replace('.', ',') + '%. Para ' + nt.dt.slice(0, 4) + ' a alíquota é ' + String(aC).replace('.', ',') + '%' + (redE ? ' (antes da redução de ' + redE + '%)' : '') + (Math.abs(it.gIbs.pC - aC - 0.1) < 0.001 ? '. A nota usou a de referência (10,5%) sem o desconto de 0,1 ponto da transição' : '') + '.', 0);
             }
           }
           if (sp && varejo && classif && interna && nat === 'venda') {

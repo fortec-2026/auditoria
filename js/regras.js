@@ -3,7 +3,7 @@
    A regra de prefixo mais longo vence. É orientação: o escritório revisa antes de valer para o cliente. */
 var Regras = (function () {
   // Data da última revisão das regras pela legislação vigente (atualizar a cada revisão aprovada)
-  var REVISAO = '08/12/2026';
+  var REVISAO = '10/12/2026';
   function R(o) { return o; }
 
   /* ---------- PIS/COFINS (revenda pelo comércio, Lucro Real ou Presumido) ---------- */
@@ -55,7 +55,7 @@ var Regras = (function () {
 
   /* Alíquota da CBS por ano (sem redução). A de referência sai de resolução do Senado (TCU calculou 11,3% para 2027);
      em 2027 e 2028 a CBS é a de referência menos 0,1 ponto. Preencher quando a resolução sair, ex.: CBS_ALIQ['2027'] = 11.2. */
-  var CBS_ALIQ = {};
+  var CBS_ALIQ = { '2027': 10.4 }; /* PRS 76/2026, aprovado pelo Senado em 09/12/2026: referência 10,5% − 0,1 ponto = 10,4% */
   /* ---------- Vigência dos benefícios do RICMS/SP ----------
      Quase todos vencem em 31/12/2026. Até 08/12/2026 SP não publicou decreto de prorrogação
      (o Convênio ICMS 131/2026 autoriza até 31/12/2028). Quando o decreto sair, troque só a data "ate" aqui. */

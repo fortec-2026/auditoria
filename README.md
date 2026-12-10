@@ -451,3 +451,7 @@ Os benefícios de SP que o portal aplica (cesta básica, carnes, hortifrutigranj
   - **Alíquota de IBS/CBS**: IBS fora de 0,1% em 2026, ou fora de 0,05% estadual + 0,05% municipal em 2027 e 2028. Também sai quando a nota de 2027 manteve a CBS de teste de 0,9%.
   - **Sem grupo IBS/CBS**: só para notas de 2027 em diante.
 - A alíquota de referência da CBS depende de resolução do Senado (o TCU calculou 11,3% para 2027; em 2027 e 2028 vale a de referência menos 0,1 ponto). Quando sair, preencha `CBS_ALIQ['2027']` em `js/regras.js` e o portal passa a conferir a alíquota da CBS item a item.
+
+### Alíquota da CBS de 2027 (10/12/2026)
+
+O Senado aprovou em 09/12/2026 o PRS 76/2026, que fixa a alíquota de referência da CBS de 2027 em 10,5%. Com o desconto de 0,1 ponto da transição, a alíquota-padrão de 2027 fica em 10,4%. Com redução de 60%, fica em 4,16%. O valor está em `CBS_ALIQ['2027']` e o portal confere a alíquota da CBS item a item nas notas de 2027.

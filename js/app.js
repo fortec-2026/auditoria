@@ -1403,7 +1403,7 @@ function tabReforma27(ds, T) {
   var aC = Regras.CBS_ALIQ && Regras.CBS_ALIQ['2027'];
   var h = '<p class="note">Desde 01/01/2027 a CBS é cobrada e o PIS e a COFINS foram extintos (LC 214/2025). O IBS segue em teste até 2028 (0,05% estadual e 0,05% municipal). ' +
     'O débito e o crédito abaixo vêm da CBS destacada nos XMLs: é uma estimativa para conferência, não a apuração oficial, que considera também o crédito de serviços, fretes e o pagamento pelo split payment. ' +
-    (aC ? 'Alíquota da CBS em 2027: ' + String(aC).replace('.', ',') + '%.' : 'A alíquota de referência ainda depende da resolução do Senado; o portal confere as reduções e o cClassTrib de cada item.') + '</p>';
+    (aC ? 'Alíquota da CBS em 2027: ' + String(aC).replace('.', ',') + '% (referência de 10,5% fixada pelo Senado, menos 0,1 ponto da transição; PRS 76/2026). Com redução de 60%: ' + String(Math.round(aC * 40) / 100).replace('.', ',') + '%.' : 'A alíquota de referência ainda depende da resolução do Senado; o portal confere as reduções e o cClassTrib de cada item.') + '</p>';
   h += '<div class="tscroll"><table><thead><tr><th>Mês</th><th class="r">CBS débito (vendas)</th><th class="r">CBS crédito (compras)</th><th class="r">CBS saldo</th><th class="r">IBS destacado</th></tr></thead><tbody>';
   S.per.meses.forEach(function (m) { var x = m.dias.filter(function (d) { return ds.indexOf(d) >= 0; }); if (!x.length) return; var t = F.somaDias(S.res.dias, x);
     h += '<tr><td style="text-transform:capitalize">' + esc(mesNome(m.mes)) + '</td><td class="r num">' + m0(t.cbsD || 0) + '</td><td class="r num">' + m0(t.cbsC || 0) + '</td><td class="r num">' + m0((t.cbsD || 0) - (t.cbsC || 0)) + '</td><td class="r num">' + m0(t.ibs) + '</td></tr>'; });
