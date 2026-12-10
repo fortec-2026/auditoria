@@ -238,7 +238,7 @@ function abrirEmpresa(e, readonly, exemplo) {
   S.view = 'painel'; S.periodo = S.demo ? 'all' : 'auto'; if (!S.demo) S.grupo = 'mes'; S.q = ''; S.imp = null; S.confirmDel = false;
   S.modo = readonly || exemplo ? 'cliente' : (e.notas.length ? 'cliente' : 'escritorio');
   recalcular(); render(); window.scrollTo(0, 0);
-  if ((S.readonly || S.demo) && !S.tourVisto && ls('pf.tourOff') !== '1') { S.tourVisto = true; setTimeout(function () { iniciarTour(); }, 350); }
+  if ((S.readonly || S.demo) && !S.tourVisto && ls('pf.tourOff') !== '1') { S.tourVisto = true; setTimeout(function () { convidarTour(); }, 600); }
 }
 function voltarEmpresas() {
   if (S.demo) { S.demo = false; S.teste = false; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} S.emp = null; S.res = null; S.exemplo = false; S.view = 'carregando'; render(); iniciar(); return; }
@@ -534,7 +534,8 @@ function renderMain() {
       if (erros.length) frase += ' Encontramos ' + erros.length + (erros.length === 1 ? ' erro' : ' erros') + ' nas notas' + (Math.abs(dif) >= 0.01 ? '; corrigindo, os tributos ' + (dif < 0 ? 'diminuem ' + m0(-dif) : 'aumentam ' + m0(dif)) : '') + '.';
       else frase += ' Nenhum erro em aberto.';
     }
-    vd.innerHTML = '<p>' + frase + '</p>' + (erros.length + alertas.length ? '<button type="button" class="btn claro" data-tab="pendencias">Ver o que corrigir</button>' : '');
+    var at = S.teste ? null : achadoTotais(ds);
+    vd.innerHTML = (at && (at.erros + at.alertas) ? '<div class="ver-txt"><p class="ver-curto"><b class="num">' + at.erros + (at.erros === 1 ? ' erro' : ' erros') + '</b> e <b class="num">' + at.alertas + (at.alertas === 1 ? ' alerta' : ' alertas') + '</b> nas notas do período</p><p class="ver-longo">' + frase + '</p></div>' : '<p>' + frase + '</p>') + (erros.length + alertas.length ? '<button type="button" class="btn claro" data-tab="pendencias">Ver o que corrigir</button>' : '');
   }
   var notasF = S.res.notas.filter(function (n) { return ds.indexOf(n.dt) >= 0 && bate(S.q, [n.n, n.ch, n.parte.n, n.parte.c]); });
   var nPend = Object.values(S.res.produtos).filter(function (p) { return p.classe === 'pendente'; }).length;
@@ -984,6 +985,9 @@ function editorAcomp() {
     '<p class="note">"Corrigida" e "Conferida, sem ação" tiram as pendências da nota das contagens de erros e alertas.</p>' +
     '<div class="row"><button class="btn primary" type="submit">Salvar</button><button class="btn" type="button" data-act="fecharAc">Cancelar</button>' + (acompDe(ch) ? '<button class="btn danger" type="button" data-act="limparAc">Remover anotação</button>' : '') + '</div></form>';
 }
+function linhaPend(p) {
+    return '<tr class="sev-' + p.sev + '"><td><span class="pill ' + p.sev + '">' + { erro: 'Erro', alerta: 'Alerta', info: 'Aviso' }[p.sev] + '</span><div class="small">' + (p.quem === 'cliente' ? 'Cliente' : 'Fornecedor') + '</div></td><td><span class="tag">' + IMP_LBL[impDe(p)] + '</span></td><td class="num" style="white-space:nowrap"><button type="button" class="link" data-ver="' + esc(p.ch) + '" title="Ver a nota">Nº ' + esc(p.n) + '</button><div class="small">' + brFull(p.dt) + '</div></td><td>' + esc(p.parte || 'Consumidor final') + '</td><td>' + (p.item ? esc(p.x) + '<div class="small mono">NCM ' + esc(p.ncm) + ' · item ' + p.item + '</div>' : '<span class="small">Nota inteira</span>') + '</td><td class="msg"><b>' + esc(COD_TIT[p.cod] || p.cod) + '.</b> ' + msgResumo(p.msg) + (p.sug ? '<details class="msg-det sug-det"><summary>Como a nota deveria sair</summary>' + sugHtml(p.sug) + '</details>' : '') + (p.cod === 'PROD_PEND' ? ' <button type="button" class="link" data-act="irProdutos">Classificar</button>' : '') + '</td><td class="r num">' + (p.imp ? m0(p.imp) : '–') + '</td><td>' + celAcomp(p.ch, true) + '</td></tr>';
+}
 function tabPendencias(pend) {
   var cSit = { abertas: pend.filter(function (p) { return !resolvida(p.ch); }).length, resolvidas: pend.filter(function (p) { return resolvida(p.ch); }).length };
   pend = pend.filter(function (p) { return S.fSit === 'todas' || (S.fSit === 'resolvidas' ? resolvida(p.ch) : !resolvida(p.ch)); });
@@ -993,13 +997,29 @@ function tabPendencias(pend) {
   var h = editorAcomp() + '<div class="toolbar"><div class="chips" role="group" aria-label="Situação">' + [['abertas', 'Em aberto (' + cSit.abertas + ')'], ['resolvidas', 'Resolvidas (' + cSit.resolvidas + ')'], ['todas', 'Todas']].map(function (c) { return '<button type="button" class="chip" data-fsit="' + c[0] + '" aria-pressed="' + (S.fSit === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div></div>';
   h += '<div class="toolbar"><div class="chips" role="group" aria-label="Imposto">' + [['todos', 'Todos os impostos'], ['icms', 'ICMS'], ['pc', 'PIS/COFINS'], ['iss', 'ISS']].map(function (c) { return '<button type="button" class="chip" data-fimp="' + c[0] + '" aria-pressed="' + (S.fImp === c[0]) + '">' + c[1] + ' <span class="num">(' + cI(c[0]) + ')</span></button>'; }).join('') + '</div></div>';
   h += '<div class="toolbar"><div class="chips" role="group" aria-label="Origem">' + [['todos', 'Todas'], ['cliente', 'Emitidas pelo cliente'], ['fornecedor', 'De fornecedores']].map(function (c) { return '<button type="button" class="chip" data-fquem="' + c[0] + '" aria-pressed="' + (S.fQuem === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>';
+  if (!S.teste) h += '<div class="seg seg-vista" role="group" aria-label="Como mostrar">' + [['grupos', 'Agrupar por problema'], ['lista', 'Lista completa']].map(function (c) { return '<button type="button" data-vpend="' + c[0] + '" aria-pressed="' + ((S.vPend || 'grupos') === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>';
   h += '<div class="chips" role="group" aria-label="Gravidade">' + [['todos', 'Todas'], ['erro', 'Erros'], ['alerta', 'Alertas'], ['info', 'Avisos']].map(function (c) { return '<button type="button" class="chip" data-fsev="' + c[0] + '" aria-pressed="' + (S.fSev === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div></div>';
   if (!f.length) return h + '<div class="empty"><span class="pill ok">Nenhuma pendência</span><p class="note">Nada encontrado para este período e filtro.</p></div>';
   h += '<div class="tscroll"><table><thead><tr><th>Gravidade</th><th>Imposto</th><th>Nota</th><th>Emitente / destinatário</th><th>Item</th><th>O que corrigir</th><th class="r">Impacto est.</th><th>Acompanhamento</th></tr></thead><tbody>';
   var LIM_TESTE = 5, restoTeste = S.teste ? Math.max(0, f.length - LIM_TESTE) : 0;
-  f.slice(0, S.teste ? LIM_TESTE : S.imprimindo ? 1e9 : 500).forEach(function (p) {
-    h += '<tr><td><span class="pill ' + p.sev + '">' + { erro: 'Erro', alerta: 'Alerta', info: 'Aviso' }[p.sev] + '</span><div class="small">' + (p.quem === 'cliente' ? 'Cliente' : 'Fornecedor') + '</div></td><td><span class="tag">' + IMP_LBL[impDe(p)] + '</span></td><td class="num" style="white-space:nowrap"><button type="button" class="link" data-ver="' + esc(p.ch) + '" title="Ver a nota">Nº ' + esc(p.n) + '</button><div class="small">' + brFull(p.dt) + '</div></td><td>' + esc(p.parte || 'Consumidor final') + '</td><td>' + (p.item ? esc(p.x) + '<div class="small mono">NCM ' + esc(p.ncm) + ' · item ' + p.item + '</div>' : '<span class="small">Nota inteira</span>') + '</td><td class="msg"><b>' + esc(COD_TIT[p.cod] || p.cod) + '.</b> ' + msgResumo(p.msg) + (p.sug ? '<details class="msg-det sug-det"><summary>Como a nota deveria sair</summary>' + sugHtml(p.sug) + '</details>' : '') + (p.cod === 'PROD_PEND' ? ' <button type="button" class="link" data-act="irProdutos">Classificar</button>' : '') + '</td><td class="r num">' + (p.imp ? m0(p.imp) : '–') + '</td><td>' + celAcomp(p.ch, true) + '</td></tr>';
-  });
+  var vista = S.teste || S.imprimindo ? 'lista' : (S.vPend || 'grupos');
+  if (vista === 'grupos') {
+    h = h.replace('<div class="tscroll"><table><thead>', '<div class="tscroll" hidden><table><thead>');
+    var grupos = {}, ordem = [];
+    f.forEach(function (p) { var g = grupos[p.cod]; if (!g) { g = grupos[p.cod] = { cod: p.cod, sev: p.sev, l: [], imp: 0, notas: {} }; ordem.push(g); } g.l.push(p); g.imp += p.imp || 0; g.notas[p.ch] = 1; });
+    ordem.sort(function (a, b) { return ord[a.sev] - ord[b.sev] || b.l.length - a.l.length; });
+    var gh = '<div class="gpends">' + ordem.map(function (g) {
+      var nN = Object.keys(g.notas).length, ex = g.l[0];
+      return '<details class="gpend sev-' + g.sev + '"' + (S.gAberto === g.cod ? ' open' : '') + ' data-gcod="' + esc(g.cod) + '"><summary><span class="pill ' + g.sev + '">' + { erro: 'Erro', alerta: 'Alerta', info: 'Aviso' }[g.sev] + '</span>' +
+        '<span class="gp-tit"><b>' + esc(COD_TIT[g.cod] || g.cod) + '</b><span class="small">' + esc(String(ex.msg).split(/\.\s/)[0].slice(0, 160)) + '</span></span>' +
+        '<span class="tag">' + IMP_LBL[impDe(ex)] + '</span><span class="gp-n"><b class="num">' + nN + '</b><span class="small">' + (nN === 1 ? 'nota' : 'notas') + '</span></span>' +
+        '<span class="gp-imp num">' + (g.imp ? m0(g.imp) : '–') + '</span><span class="gp-seta" aria-hidden="true"></span></summary>' +
+        '<div class="tscroll"><table><thead><tr><th>Gravidade</th><th>Imposto</th><th>Nota</th><th>Emitente / destinatário</th><th>Item</th><th>O que corrigir</th><th class="r">Impacto est.</th><th>Acompanhamento</th></tr></thead><tbody>' +
+        g.l.slice(0, 200).map(linhaPend).join('') + '</tbody></table></div>' + (g.l.length > 200 ? '<p class="note">Mostrando 200 de ' + g.l.length + '. Use a busca.</p>' : '') + '</details>';
+    }).join('') + '</div>';
+    h = h.replace('<div class="tscroll" hidden><table><thead>', gh + '<div class="tscroll" hidden><table><thead>');
+  } else
+  f.slice(0, S.teste ? LIM_TESTE : S.imprimindo ? 1e9 : 500).forEach(function (p) { h += linhaPend(p); });
   if (restoTeste) h += '<tr class="mais-teste"><td colspan="8"><div class="mais-teste-c"><div><b>Mais ' + restoTeste + (restoTeste === 1 ? ' pendência' : ' pendências') + ' encontradas nas suas notas.</b> O relatório completo traz cada uma com a explicação, o valor e como corrigir, além do resumo por mês e do Excel.</div><div class="row" style="gap:8px">' + botoesWA(WA_TESTE) + '</div></div></td></tr>';
   h += '</tbody></table></div>';
   if (f.length > 500 && !S.imprimindo && !S.teste) h += '<p class="note">Mostrando 500 de ' + f.length + '. Use a busca ou os filtros.</p>';
@@ -1542,6 +1562,12 @@ function passosTour0() {
     { el: '[data-act="tour"]', t: 'Pronto!', x: 'Sempre que quiser rever este passo a passo, clique neste ícone. Se tiver dúvida, fale com a RG Fiscal.' }
   ].filter(Boolean);
 }
+function convidarTour() {
+  if ($('tourConvite')) return;
+  var el = document.createElement('div'); el.id = 'tourConvite'; el.className = 'tour-convite'; el.setAttribute('role', 'status');
+  el.innerHTML = '<div><b>Primeira vez aqui?</b><span class="small">Um tour de 1 minuto mostra o que o portal encontra.</span></div><button class="btn primary" type="button" data-act="tourConviteSim">Fazer o tour</button><button class="btn ghost tc-x" type="button" data-act="tourConviteNao" aria-label="Fechar">✕</button>';
+  document.body.appendChild(el);
+}
 function iniciarTour() { S.tour = { i: 0 }; desenharTour(); }
 function fecharTour() {
   var nao = $('tourNao'); if (nao && nao.checked) ls('pf.tourOff', '1');
@@ -1860,6 +1886,7 @@ document.addEventListener('click', function (ev) {
   if (d.tab) { var fora = !b.closest('.tabs'); S.tab = d.tab; ls('pf.tab', S.tab); renderMain(); if (fora) { var pa = document.querySelector('.painel-abas'); if (pa) pa.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
   if (d.fquem) { S.fQuem = d.fquem; renderMain(); return; }
   if (d.fsev) { S.fSev = d.fsev; renderMain(); return; }
+  if (d.vpend) { S.vPend = d.vpend; renderMain(); return; }
   if (d.fimp) { S.fImp = d.fimp; renderMain(); return; }
   if (d.fprod) { S.fProd = d.fprod; renderMain(); return; }
   if (d.fsit) { S.fSit = d.fsit; renderMain(); return; }
@@ -1910,6 +1937,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'tourProx') passoTour(1);
   else if (a === 'tourVolta') passoTour(-1);
   else if (a === 'tourFim') fecharTour();
+  else if (a === 'tourConviteSim') { var c1 = $('tourConvite'); if (c1) c1.remove(); iniciarTour(); }
+  else if (a === 'tourConviteNao') { var c2 = $('tourConvite'); if (c2) c2.remove(); ls('pf.tourOff', '1'); }
   else if (a === 'tema') { var novo = temaAtual() === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', novo); ls('pf.tema', novo); var mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = novo === 'dark' ? '#0d1830' : '#101b33'; render(); }
   else if (a === 'excel') baixarExcel();
   else if (a === 'imprimirPainel') imprimirPainel();
@@ -2061,4 +2090,5 @@ B.aoMudarSessao(function (evento) {
 if (/^#teste\b/.test(location.hash)) { abrirTeste(); }
 else if (/^#demo\b/.test(location.hash)) { S.demo = true; S.demoTipo = /^#demo-mercado/.test(location.hash) ? 'mercado' : /^#demo-moda/.test(location.hash) ? 'moda' : /^#demo-parana/.test(location.hash) ? 'parana' : 'pneus'; S.view = 'carregando'; render(); carregarExemplo(); }
 else { render(); iniciar(); }
+document.addEventListener('toggle', function (e) { var t = e.target; if (t && t.classList && t.classList.contains('gpend')) { if (t.open) S.gAberto = t.dataset.gcod; else if (S.gAberto === t.dataset.gcod) S.gAberto = null; } }, true);
 })();

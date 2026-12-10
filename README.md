@@ -455,3 +455,10 @@ Os benefícios de SP que o portal aplica (cesta básica, carnes, hortifrutigranj
 ### Alíquota da CBS de 2027 (10/12/2026)
 
 O Senado aprovou em 09/12/2026 o PRS 76/2026, que fixa a alíquota de referência da CBS de 2027 em 10,5%. Com o desconto de 0,1 ponto da transição, a alíquota-padrão de 2027 fica em 10,4%. Com redução de 60%, fica em 4,16%. O valor está em `CBS_ALIQ['2027']` e o portal confere a alíquota da CBS item a item nas notas de 2027.
+
+## Visual (10/12/2026)
+
+- As pendências aparecem agrupadas por tipo de problema. Cada grupo mostra a quantidade de notas e o impacto somado, e as notas abrem com um clique. O botão "Lista completa" volta à lista corrida. Na impressão e no teste grátis, a lista continua corrida.
+- O topo mostra primeiro a contagem de erros e alertas; a frase do período fica embaixo, menor.
+- A borda de grupos e linhas tem a cor da gravidade: vermelho para erro, âmbar para alerta e cinza para aviso.
+- O tour não abre sozinho. Um balão no canto oferece "Fazer o tour"; quem o fechar não o vê mais.
