@@ -454,7 +454,7 @@ Os benefícios de SP que o portal aplica (cesta básica, carnes, hortifrutigranj
 
 ### Alíquota da CBS de 2027 (10/12/2026)
 
-O Senado aprovou em 09/12/2026 o PRS 76/2026, que fixa a alíquota de referência da CBS de 2027 em 10,5%. Com o desconto de 0,1 ponto da transição, a alíquota-padrão de 2027 fica em 10,4%. Com redução de 60%, fica em 4,16%. O valor está em `CBS_ALIQ['2027']` e o portal confere a alíquota da CBS item a item nas notas de 2027.
+A Resolução do Senado nº 61/2026 (DOU de 11/12/2026, vinda do PRS 76/2026) fixa a alíquota de referência da CBS de 2027 em 10,5%. Com o desconto de 0,1 ponto da transição, a alíquota-padrão de 2027 fica em 10,4%. Com redução de 60%, fica em 4,16%. O valor está em `CBS_ALIQ['2027']` e o portal confere a alíquota da CBS item a item nas notas de 2027.
 
 ## Visual (10/12/2026)
 
@@ -462,3 +462,24 @@ O Senado aprovou em 09/12/2026 o PRS 76/2026, que fixa a alíquota de referênci
 - O topo mostra primeiro a contagem de erros e alertas; a frase do período fica embaixo, menor.
 - A borda de grupos e linhas tem a cor da gravidade: vermelho para erro, âmbar para alerta e cinza para aviso.
 - O tour não abre sozinho. Um balão no canto oferece "Fazer o tour"; quem o fechar não o vê mais.
+
+## Formação de preço (ramo formacao-preco)
+
+Aba "Formação de preço", com uma linha por produto de revenda, calculada a partir da última nota de compra.
+
+- **Custo:** valor do item − desconto + frete/seguro/outras + IPI + ICMS-ST. No PR, entra também a ST recolhida na entrada.
+- **Créditos:**
+  - ICMS destacado, fora do Simples e fora da ST, limitado à carga da venda. Na venda isenta, é estornado.
+  - PIS/COFINS de 9,25% no Lucro Real, sobre o custo sem o ICMS, só quando a revenda é tributada. Monofásico não tem débito na revenda nem crédito na compra.
+- **Preço:** custo líquido ÷ (1 − ICMS − PIS/COFINS − IRPJ/CSLL do presumido (2,28%) ou DAS − despesas − margem). O PIS/COFINS da venda não leva o ICMS na base.
+- **2027:**
+  - PIS/COFINS extintos.
+  - CBS de 10,4% e IBS de 0,1%, por fora, sobre o preço sem ICMS, com a redução do NCM (Resolução do Senado nº 61/2026).
+  - ICMS pela classificação de 2027, com o fim dos benefícios em 31/12/2026. Um botão simula a prorrogação.
+  - No Simples, a CBS continua dentro do DAS.
+- Margem geral e despesas em % do preço; a margem pode ser trocada por produto.
+- **Gravação:**
+  - As margens ficam na tabela `precos_config`, que escritório e cliente podem alterar (RLS `tem_acesso`), com cópia no navegador.
+  - Na demonstração, nada é gravado.
+- Exporta para o Excel (aba própria e também no Excel completo).
+- O leitor de NF-e agora guarda a quantidade (`qCom`) e a unidade (`uCom`). Para notas antigas, o escritório tem o botão "Reler as notas", que relê os XMLs guardados em `notas_xml`.

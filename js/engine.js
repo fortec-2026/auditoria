@@ -112,7 +112,7 @@ var Fiscal = (function () {
       nat: txt(ide, 'natOp').slice(0, 60),
       eC: txt(emit, 'CNPJ') || txt(emit, 'CPF'),
       eN: txt(emit, 'xNome').slice(0, 60),
-      eUF: txt(ender(emit), 'UF'),
+      eUF: txt(ender(emit), 'UF'), eCrt: txt(emit, 'CRT'),
       dC: dest ? (txt(dest, 'CNPJ') || txt(dest, 'CPF')) : '',
       dN: dest ? txt(dest, 'xNome').slice(0, 60) : '',
       dUF: dest ? txt(ender(dest), 'UF') : '',
@@ -176,6 +176,7 @@ var Fiscal = (function () {
         gIbs: ibscbs ? { pC: num(txt(ibscbs, 'pCBS')), vC: num(txt(ibscbs, 'vCBS')), pE: num(txt(ibscbs, 'pIBSUF')), pM: num(txt(ibscbs, 'pIBSMun')), vI: num(txt(ibscbs, 'vIBS')),
           red: num(txt(first(ibscbs, 'gCBS') || ibscbs, 'pRedAliq')) } : null,
         vp: num(txt(prod, 'vProd')),
+        q: num(txt(prod, 'qCom')), u: txt(prod, 'uCom').slice(0, 6),
         vd: num(txt(prod, 'vDesc')),
         vf: num(txt(prod, 'vFrete')) + num(txt(prod, 'vSeg')) + num(txt(prod, 'vOutro')),
         uD: ufD ? { b: num(txt(ufD, 'vBCUFDest')), p: num(txt(ufD, 'pICMSUFDest')), i: num(txt(ufD, 'pICMSInter')), f: num(txt(ufD, 'pFCPUFDest')), v: num(txt(ufD, 'vICMSUFDest')), vf: num(txt(ufD, 'vFCPUFDest')) } : null
@@ -799,7 +800,7 @@ var Fiscal = (function () {
           else if (classe === 'insumo') nat = 'insumo';
           else prodPend = true;
           var pr = res.produtos[pk] || (res.produtos[pk] = { k: pk, cp: it.cp, x: it.x, ncm: it.ncm, fc: nt.eC, fn: nt.eN, n: 0, v: 0, ult: '', classe: classe, origem: origem, mono: mono, monoCond: monoR === 'cond', st: seg });
-          pr.n++; pr.v += it.vp - it.vd; if (nt.dt > pr.ult) { pr.ult = nt.dt; pr.x = it.x; }
+          pr.n++; pr.v += it.vp - it.vd; if (nt.dt >= pr.ult) { pr.ult = nt.dt; pr.x = it.x; pr.uIt = it; pr.uNt = { ch: nt.ch, n: nt.n, dt: nt.dt, uf: nt.eUF, crt: nt.eCrt || '' }; }
         }
         var receita = it.vp - it.vd + it.vf;
         var calcIcms = r2(it.bc * it.p / 100);

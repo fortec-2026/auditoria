@@ -112,6 +112,10 @@ var Banco = (function () {
     }
     return r.data;
   }
+  /* ---------- formação de preço (margens por empresa) ---------- */
+  async function precos(cnpj) { return ok(await sb.from('precos_config').select('config,atualizado_em').eq('empresa_cnpj', cnpj).maybeSingle()); }
+  async function xmlsPagina(cnpj, de, qtd) { return ok(await sb.from('notas_xml').select('chave,xml_gz').eq('empresa_cnpj', cnpj).order('chave').range(de, de + qtd - 1)); }
+  async function salvarPrecos(cnpj, config) { return ok(await sb.from('precos_config').upsert({ empresa_cnpj: cnpj, config: config }, { onConflict: 'empresa_cnpj' })); }
   /* ---------- XML original ---------- */
   async function salvarXmls(cnpj, itens, aoProgresso) {
     var LOTE = 150;
@@ -152,7 +156,7 @@ var Banco = (function () {
   async function testesGratis() { return ok(await sb.from('testes_gratis').select('*').order('criado_em', { ascending: false }).limit(500)); }
   async function liberarTeste(cnpj) { return ok(await sb.rpc('liberar_teste', { p_cnpj: cnpj })); }
 
-  return { registrarTeste: registrarTeste, resultadoTeste: resultadoTeste, testesGratis: testesGratis, liberarTeste: liberarTeste, sessao: sessao, entrar: entrar, criarConta: criarConta, sair: sair, esqueciSenha: esqueciSenha, novaSenha: novaSenha, aoMudarSessao: aoMudarSessao, perfil: perfil,
+  return { precos: precos, salvarPrecos: salvarPrecos, xmlsPagina: xmlsPagina,  registrarTeste: registrarTeste, resultadoTeste: resultadoTeste, testesGratis: testesGratis, liberarTeste: liberarTeste, sessao: sessao, entrar: entrar, criarConta: criarConta, sair: sair, esqueciSenha: esqueciSenha, novaSenha: novaSenha, aoMudarSessao: aoMudarSessao, perfil: perfil,
     empresas: empresas, contarNotas: contarNotas, garantirEmpresa: garantirEmpresa, salvarEmpresa: salvarEmpresa, apagarEmpresa: apagarEmpresa,
     carregar: carregar, salvarDifalTipo: salvarDifalTipo, salvarNotas: salvarNotas, salvarCancelamentos: salvarCancelamentos, publicar: publicar, excluirPeriodo: excluirPeriodo,
     classificarProduto: classificarProduto, removerProduto: removerProduto, classificarNcm: classificarNcm, removerNcm: removerNcm,

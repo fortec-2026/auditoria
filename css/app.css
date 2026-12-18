@@ -482,3 +482,35 @@ tr.sev-alerta>td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 .tour-convite>div{display:flex;flex-direction:column;gap:2px}
 .tour-convite .tc-x{padding:6px 10px}
 @media print{.tour-convite{display:none}}
+
+/* Formação de preço */
+.preco-cfg{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:6px 0 4px}
+.pc-in{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2)}
+.pc-in span{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:var(--ink)}
+.pc-in input,.pmg{width:68px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;text-align:right}
+.pmg{width:62px}
+.pmg.propria{border-color:var(--ciano);background:var(--accent-soft)}
+.pc-busca{flex:1 1 220px;min-width:200px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
+.pc-leg{color:var(--muted);margin:6px 0 12px}
+.pc-resumo{display:flex;flex-wrap:wrap;gap:12px;margin:4px 0 14px}
+.pc-resumo>div{flex:1 1 180px;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.pc-resumo b{font-size:22px;font-family:var(--f-display)}
+.pc-resumo span{font-size:12.5px;color:var(--muted)}
+.ptab td{vertical-align:top}
+.ptab .pnome{text-align:left;font-weight:600}
+.ptab td.sobe{color:var(--err)}
+.ptab td.desce{color:var(--ok)}
+.ptab tr.prow.on td{background:var(--surface-2)}
+.ptab tr.pdet td{background:var(--surface-2);padding:4px 14px 16px}
+.tag.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.pm-compra{margin:6px 0 10px;color:var(--ink-2)}
+.pm-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pm-col{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.pm-col h4{margin:0 0 8px;font-size:14px}
+table.pm{width:100%;border-collapse:collapse;font-size:13px}
+.pm-col table.pm tr td,.pm-col table.pm tr:nth-child(n) td{padding:3px 0;border:0;background:transparent;height:auto}
+table.pm tr.pm-sub td{border-top:1px solid var(--line);font-weight:600;padding-top:6px}
+table.pm tr.pm-tot td{border-top:2px solid var(--ink);font-weight:700;padding-top:6px}
+.pm-icms{margin-top:8px}
+.pm-notas{margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink-2)}
+@media (max-width:760px){.pm-grid{grid-template-columns:1fr}}

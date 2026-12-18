@@ -540,7 +540,7 @@ function renderMain() {
   var notasF = S.res.notas.filter(function (n) { return ds.indexOf(n.dt) >= 0 && bate(S.q, [n.n, n.ch, n.parte.n, n.parte.c]); });
   var nPend = Object.values(S.res.produtos).filter(function (p) { return p.classe === 'pendente'; }).length;
   var tabs = [['apuracao', 'Resumo', ''], ['comparativo', 'Antes × depois', ''], ['pendencias', 'Pendências', '<span class="count' + (erros.length ? ' err' : '') + '">' + (erros.length + alertas.length) + '</span>'],
-    ['notas', 'Notas', '<span class="count">' + notasF.length + '</span>'], ['produtos', 'Produtos', '<span class="count' + (nPend ? ' err' : '') + '">' + (nPend ? nPend + ' sem classe' : Object.keys(S.res.produtos).length) + '</span>'], ['classif', 'Classificação fiscal', ''], ['servicos', 'Serviços e fretes', (function () { var n = Object.values(S.res.servicos).filter(function (x) { return x.classe === 'pendente'; }).length; return n ? '<span class="count">' + n + ' sem classe</span>' : ''; })()], ['difal', 'DIFAL', ''], ['stpr', 'ST Paraná', ''], ['reforma', (ds.length && ds[ds.length - 1] >= '2027-01-01' ? 'CBS e IBS' : 'IBS/CBS 2026'), '']];
+    ['notas', 'Notas', '<span class="count">' + notasF.length + '</span>'], ['produtos', 'Produtos', '<span class="count' + (nPend ? ' err' : '') + '">' + (nPend ? nPend + ' sem classe' : Object.keys(S.res.produtos).length) + '</span>'], ['classif', 'Classificação fiscal', ''], ['precos', 'Formação de preço', ''], ['servicos', 'Serviços e fretes', (function () { var n = Object.values(S.res.servicos).filter(function (x) { return x.classe === 'pendente'; }).length; return n ? '<span class="count">' + n + ' sem classe</span>' : ''; })()], ['difal', 'DIFAL', ''], ['stpr', 'ST Paraná', ''], ['reforma', (ds.length && ds[ds.length - 1] >= '2027-01-01' ? 'CBS e IBS' : 'IBS/CBS 2026'), '']];
   if (ufEmp() !== 'PR') tabs = tabs.filter(function (t) { return t[0] !== 'stpr'; });
   else tabs = tabs.map(function (t) { return t[0] === 'stpr' ? ['stpr', 'ST Paraná', (function () { var q = (S.res.stPR || []).filter(function (x) { return ds.indexOf(x.dt) >= 0 && !(x.stRet > 0.009) && x.dif > 0.009; }).length; return q ? '<span class="count err">' + q + '</span>' : ''; })()] : t; });
   if (S.tab === 'stpr' && ufEmp() !== 'PR') S.tab = 'apuracao';
@@ -553,6 +553,7 @@ function renderMain() {
   else if (S.tab === 'notas') h += tabNotas(notasF);
   else if (S.tab === 'produtos') h += tabProdutos();
   else if (S.tab === 'classif') h += tabClassif(ds);
+  else if (S.tab === 'precos') h += tabPrecos();
   else if (S.tab === 'servicos') h += tabServicos(ds, T);
   else if (S.tab === 'difal') h += tabDifal(ds);
   else if (S.tab === 'stpr') h += tabSTPR(ds);
@@ -987,6 +988,140 @@ function editorAcomp() {
 }
 function linhaPend(p) {
     return '<tr class="sev-' + p.sev + '"><td><span class="pill ' + p.sev + '">' + { erro: 'Erro', alerta: 'Alerta', info: 'Aviso' }[p.sev] + '</span><div class="small">' + (p.quem === 'cliente' ? 'Cliente' : 'Fornecedor') + '</div></td><td><span class="tag">' + IMP_LBL[impDe(p)] + '</span></td><td class="num" style="white-space:nowrap"><button type="button" class="link" data-ver="' + esc(p.ch) + '" title="Ver a nota">Nº ' + esc(p.n) + '</button><div class="small">' + brFull(p.dt) + '</div></td><td>' + esc(p.parte || 'Consumidor final') + '</td><td>' + (p.item ? esc(p.x) + '<div class="small mono">NCM ' + esc(p.ncm) + ' · item ' + p.item + '</div>' : '<span class="small">Nota inteira</span>') + '</td><td class="msg"><b>' + esc(COD_TIT[p.cod] || p.cod) + '.</b> ' + msgResumo(p.msg) + (p.sug ? '<details class="msg-det sug-det"><summary>Como a nota deveria sair</summary>' + sugHtml(p.sug) + '</details>' : '') + (p.cod === 'PROD_PEND' ? ' <button type="button" class="link" data-act="irProdutos">Classificar</button>' : '') + '</td><td class="r num">' + (p.imp ? m0(p.imp) : '–') + '</td><td>' + celAcomp(p.ch, true) + '</td></tr>';
+}
+/* ---------- Formação de preço (última compra de cada produto de revenda) ---------- */
+var PRECO_PAD = { mg: 30, desp: 10, das: 6, destino: 'cf', prorroga: false, m: {} };
+function precoCfg() {
+  if (!S.precoCfg || S.precoCfg._id !== S.emp.id) {
+    var c = null;
+    if (!S.exemplo) { try { c = JSON.parse(ls('pf.precos.' + S.emp.meta.cnpj) || 'null'); } catch (e) { c = null; } }
+    S.precoCfg = Object.assign({}, PRECO_PAD, c || {}, { _id: S.emp.id }); S.precoCfg.m = Object.assign({}, (c && c.m) || {});
+    if (!S.exemplo && B.precos) B.precos(S.emp.meta.cnpj).then(function (r) {
+      if (r && r.config && S.precoCfg && S.precoCfg._id === S.emp.id) { Object.assign(S.precoCfg, r.config); S.precoCfg.m = Object.assign({}, r.config.m || {}); S.precoCfg.db = true; if (S.tab === 'precos') renderMain(); }
+    }).catch(function () { S.precoCfg.semDb = true; });
+  }
+  return S.precoCfg;
+}
+function salvarPrecoCfg() {
+  var c = precoCfg(), dado = { mg: c.mg, desp: c.desp, das: c.das, destino: c.destino, prorroga: !!c.prorroga, m: c.m };
+  if (S.exemplo) return;
+  ls('pf.precos.' + S.emp.meta.cnpj, JSON.stringify(dado));
+  clearTimeout(salvarPrecoCfg._t);
+  salvarPrecoCfg._t = setTimeout(function () { if (B.salvarPrecos) B.salvarPrecos(S.emp.meta.cnpj, dado).then(function () { c.db = true; }).catch(function () { c.semDb = true; }); }, 800);
+}
+function linhasPreco() {
+  var c = precoCfg(), reg = regimeEmp(), uf = ufEmp(), ufC = uf === 'SP' ? 'SP' : uf;
+  var cf = c.destino === 'cf', stPR = {};
+  (S.res.stPR || []).forEach(function (x) { stPR[x.ch + '|' + x.ncm + '|' + x.x] = x; });
+  return Object.values(S.res.produtos).filter(function (p) { return p.classe === 'revenda' && p.uIt; }).map(function (p) {
+    var it = p.uIt, imp = ['1', '2', '3', '6', '7', '8'].indexOf(String(it.o)) >= 0;
+    var c26 = classifDe(it.ncm, it.cest, cf ? 'cf' : 'revenda', ufC, !cf, imp, '2026-12-15');
+    var c27 = classifDe(it.ncm, it.cest, cf ? 'cf' : 'revenda', ufC, !cf, imp, '2027-01-15');
+    if (c.prorroga && !c26.erro && !c27.erro) c27 = { icms: c26.icms, pc: c27.pc, cbs: c27.cbs };
+    var mg = c.m[p.k] != null ? +c.m[p.k] : +c.mg, sp = stPR[(p.uNt || {}).ch + '|' + it.ncm + '|' + it.x];
+    var r = Precos.calcular(it, p.uNt || {}, { regime: reg, uf: uf, destino: c.destino, mg: mg, desp: +c.desp, das: +c.das, c26: c26.erro ? null : c26, c27: c27.erro ? null : c27, stForca: !!sp, stEntrada: sp ? (sp.dif || 0) : 0 });
+    return { p: p, it: it, nt: p.uNt || {}, r: r, mg: mg, propria: c.m[p.k] != null };
+  }).sort(function (a, b) { return String(a.p.x).localeCompare(String(b.p.x)); });
+}
+function rsU(v) { return 'R$ ' + (Math.round(v * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function pctBR(v, d) { return (Math.round(v * Math.pow(10, d || 1)) / Math.pow(10, d || 1)).toLocaleString('pt-BR', { minimumFractionDigits: d || 1, maximumFractionDigits: d || 1 }) + '%'; }
+function memoriaPreco(l) {
+  var r = l.r, reg = regimeEmp(), col = function (x) {
+    if (x.erro) return '<div class="pm-col"><h4>' + x.ano + '</h4><p class="small">' + esc(x.erro) + '</p></div>';
+    var lin = function (a, b, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + a + '</td><td class="r num">' + b + '</td></tr>'; };
+    var h = '<div class="pm-col"><h4>' + (x.ano === '2026' ? '2026 (hoje)' : '2027 (CBS cobrada)') + '</h4><table class="pm"><tbody>';
+    h += lin('Custo da compra (unitário)', rsU(r.custoU));
+    if (x.credIcms) h += lin('(−) Crédito de ICMS', '−' + rsU(x.credIcms));
+    if (x.credPC) h += lin('(−) Crédito de PIS/COFINS', '−' + rsU(x.credPC));
+    h += lin('Custo líquido', rsU(x.custoLiq), 'pm-sub');
+    h += lin('ICMS da venda (' + pctBR(x.icmsP) + ')', rsU(x.icmsV));
+    if (x.pcV) h += lin('PIS/COFINS (sem ICMS na base)', rsU(x.pcV));
+    if (x.irV) h += lin('IRPJ/CSLL presumido (' + pctBR(Precos.IRCS_PRESUMIDO, 2) + ')', rsU(x.irV));
+    if (x.dasV) h += lin('DAS', rsU(x.dasV));
+    h += lin('Despesas', rsU(x.despV));
+    h += lin('Lucro (' + pctBR(l.mg) + (reg === 'real' ? ', antes do IR/CSLL' : '') + ')', rsU(x.lucroV));
+    h += lin('Preço de venda' + (x.ano === '2027' && reg !== 'simples' ? ' sem CBS/IBS' : ''), rsU(x.preco), 'pm-sub');
+    if (x.cbsV) h += lin('(+) CBS ' + pctBR(x.cbsP, 2), rsU(x.cbsV));
+    if (x.ibsV) h += lin('(+) IBS ' + pctBR(x.ibsP, 2), rsU(x.ibsV));
+    if (x.cbsV || x.ibsV) h += lin('Total na nota', rsU(x.final), 'pm-tot');
+    h += '</tbody></table><div class="small pm-icms">ICMS: ' + esc(x.icmsT) + '</div>' + (x.notas.length ? '<ul class="pm-notas">' + x.notas.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
+    return h;
+  };
+  var it = l.it, nt = l.nt;
+  var cab = '<div class="pm-compra small">Última compra: NF ' + esc(nt.n || '') + ' de ' + brFull(nt.dt) + ' · ' + esc(l.p.fn) + ' (' + esc(nt.uf || '') + ')' + (nt.crt === '1' || nt.crt === '4' ? ' · fornecedor do Simples' : '') +
+    ' · ' + (r.semQtd ? 'quantidade não lida (valor do item inteiro)' : String(r.q).replace('.', ',') + ' ' + esc(r.u || 'un')) + ' · valor ' + rsU(r.valorU) + (r.outrosU ? ' + frete/outros ' + rsU(r.outrosU) : '') + (r.ipiU ? ' + IPI ' + rsU(r.ipiU) : '') + (r.stU ? ' + ICMS-ST ' + rsU(r.stU) + (r.stEntradaU ? ' (' + rsU(r.stEntradaU) + ' recolhido na entrada no PR)' : '') : '') +
+    (r.icmsCompraU ? ' · ICMS destacado ' + rsU(r.icmsCompraU) + ' (' + pctBR(r.pIcmsCompra, 0) + ')' : '') + '</div>';
+  return cab + '<div class="pm-grid">' + col(r.ano['2026']) + col(r.ano['2027']) + '</div>';
+}
+function tabPrecos() {
+  var c = precoCfg(), reg = regimeEmp(), L = linhasPreco();
+  var q = (S.qPreco || '').toLowerCase();
+  var F2 = L.filter(function (l) { return !q || (l.p.x + ' ' + l.p.cp + ' ' + l.p.ncm + ' ' + l.p.fn).toLowerCase().indexOf(q) >= 0; });
+  var semQ = L.filter(function (l) { return l.r.semQtd; }).length;
+  var h = '<p class="note">Preço sugerido para cada produto de revenda, a partir da <b>última compra</b> lida nas notas de entrada: custo com frete, IPI e ICMS-ST, menos os créditos de ICMS' + (reg === 'real' ? ' e de PIS/COFINS' : '') + '. ' +
+    (reg === 'simples' ? 'No Simples, o DAS entra sobre o preço; em 2027 a CBS continua dentro do DAS.' : 'Em 2027 o PIS e a COFINS deixam de existir e entram a CBS de 10,4% e o IBS de 0,1%, cobrados por fora, sobre o preço sem ICMS (Resolução do Senado nº 61/2026). ' + (ufEmp() !== 'SP' ? 'ICMS pela alíquota interna do ' + ufEmp() + (ufEmp() === 'PR' ? '; produtos com ST no Paraná entram com a ST recolhida na entrada.' : '.') : c.prorroga ? 'O ICMS de 2027 está simulado com os benefícios prorrogados.' : 'O ICMS de 2027 considera o fim dos benefícios em 31/12/2026 (até agora SP não publicou a prorrogação; o Convênio ICMS 131/2026 a autoriza até 2028).')) + '</p>';
+  h += '<div class="preco-cfg"><div class="seg" role="group" aria-label="Venda para">' + [['cf', 'Consumidor final'], ['revenda', 'Revenda']].map(function (o) { return '<button type="button" data-pdest="' + o[0] + '" aria-pressed="' + (c.destino === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+    (ufEmp() === 'SP' ? '<div class="seg" role="group" aria-label="Benefícios de ICMS em 2027">' + [[0, 'Benefícios vencem em 2027'], [1, 'Benefícios prorrogados']].map(function (o) { return '<button type="button" data-pprorr="' + o[0] + '" aria-pressed="' + (!!c.prorroga === !!o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' : '') +
+    '<label class="pc-in">Margem de lucro <span><input type="number" step="0.5" min="0" max="90" id="pMg" value="' + c.mg + '">%</span></label>' +
+    '<label class="pc-in">Despesas <span><input type="number" step="0.5" min="0" max="90" id="pDesp" value="' + c.desp + '">%</span></label>' +
+    (reg === 'simples' ? '<label class="pc-in">DAS (alíquota efetiva) <span><input type="number" step="0.01" min="0" max="33" id="pDas" value="' + c.das + '">%</span></label>' : '') +
+    '<input type="search" id="qPreco" class="pc-busca" placeholder="Buscar produto, código, NCM ou fornecedor" value="' + esc(S.qPreco || '') + '">' +
+    '<button class="btn" type="button" data-act="excelPrecos">' + I.up.replace('M12 16V4M7 9l5-5 5 5', 'M12 4v12M7 11l5 5 5-5') + 'Baixar tabela (Excel)</button></div>';
+  h += '<p class="small pc-leg">Margem e despesas em % do preço de venda (sem CBS/IBS). ' + (reg === 'presumido' ? 'IRPJ/CSLL do presumido (2,28%) já entram no cálculo. ' : reg === 'real' ? 'No Lucro Real, a margem é antes do IR/CSLL. ' : '') + 'A margem de cada produto pode ser trocada na tabela. ' +
+    (S.exemplo ? 'Na demonstração, as margens não ficam gravadas.' : 'As margens ficam gravadas para esta empresa.') + '</p>';
+  if (semQ && !S.exemplo) h += '<div class="banner"><span class="grow">' + semQ + (semQ === 1 ? ' produto veio' : ' produtos vieram') + ' de notas lidas antes desta versão, sem a quantidade: o preço sai pelo valor do item inteiro, não por unidade.' + (!S.readonly ? ' Releia as notas para corrigir.' : ' O escritório pode reler as notas.') + '</span>' +
+    (!S.readonly ? '<button class="btn" type="button" data-act="relerNotas"' + (S.relendo ? ' disabled' : '') + '>' + (S.relendo ? 'Relendo ' + S.relendo.feitas + ' de ' + (S.relendo.total || '…') : 'Reler as notas') + '</button>' : '') + '</div>';
+  if (!L.length) return h + '<div class="empty">Nenhum produto de revenda com nota de compra lida. Classifique os produtos na aba Produtos.</div>';
+  var sub = F2.filter(function (l) { return l.r.varia != null; }), med = sub.length ? sub.reduce(function (a, l) { return a + l.r.varia; }, 0) / sub.length : 0;
+  h += '<div class="pc-resumo"><div><b class="num">' + L.length + '</b><span>produtos de revenda</span></div><div><b class="num">' + (med >= 0 ? '+' : '') + pctBR(med * 100) + '</b><span>variação média do preço de 2026 para 2027' + (reg === 'simples' ? '' : ' (com CBS/IBS)') + '</span></div>' +
+    '<div><b class="num">' + sub.filter(function (l) { return l.r.varia > 0.005; }).length + '</b><span>sobem em 2027</span></div></div>';
+  h += '<div class="tscroll"><table class="ptab"><thead><tr><th>Produto</th><th>Última compra</th><th class="r">Custo unit.</th><th class="r">Créditos</th><th class="r">Custo líquido</th><th class="r">Margem</th><th class="r">Preço 2026</th><th class="r">Preço 2027</th><th class="r">Variação</th></tr></thead><tbody>';
+  F2.slice(0, 400).forEach(function (l) {
+    var r = l.r, a = r.ano['2026'], b = r.ano['2027'], aberto = S.pAberto === l.p.k;
+    var cred = a.credIcms + a.credPC;
+    h += '<tr class="prow' + (aberto ? ' on' : '') + '"><td><button type="button" class="link pnome" data-pver="' + esc(l.p.k) + '">' + esc(l.p.x) + '</button><div class="small mono">' + esc(l.p.cp) + ' · NCM ' + esc(l.p.ncm) + (r.semQtd ? '' : ' · ' + esc(r.u || 'un')) + '</div>' +
+      '<div class="small">' + (a.pcTrat === 'mono' ? '<span class="tag">Monofásico</span> ' : '') + (r.compraST || /^ST/.test(a.icmsT) ? '<span class="tag">ST</span> ' : '') + (b.venc ? '<span class="tag warn">Benefício ICMS vence</span>' : '') + '</div></td>' +
+      '<td>' + esc(l.p.fn) + '<div class="small">' + esc(l.nt.uf || '') + ' · ' + brFull(l.nt.dt) + (r.pIcmsCompra ? ' · ICMS ' + pctBR(r.pIcmsCompra, 0) : '') + '</div></td>' +
+      '<td class="r num">' + rsU(r.custoU) + (r.semQtd ? '<div class="small">item inteiro</div>' : '') + '</td><td class="r num">' + (cred ? '−' + rsU(cred) : '–') + '</td><td class="r num">' + (a.erro ? '–' : rsU(a.custoLiq)) + '</td>' +
+      '<td class="r"><input type="number" class="pmg' + (l.propria ? ' propria' : '') + '" data-pk="' + esc(l.p.k) + '" step="0.5" min="0" max="90" value="' + l.mg + '" aria-label="Margem de ' + esc(l.p.x) + '"></td>' +
+      '<td class="r num"><b>' + (a.erro ? '–' : rsU(a.final)) + '</b></td><td class="r num"><b>' + (b.erro ? '–' : rsU(b.final)) + '</b>' + (b.cbsV ? '<div class="small">' + rsU(b.preco) + ' + CBS/IBS</div>' : '') + '</td>' +
+      '<td class="r num ' + (r.varia > 0.005 ? 'sobe' : r.varia < -0.005 ? 'desce' : '') + '">' + (r.varia == null ? '–' : (r.varia >= 0 ? '+' : '') + pctBR(r.varia * 100)) + '</td></tr>';
+    if (aberto) h += '<tr class="pdet"><td colspan="9">' + memoriaPreco(l) + '</td></tr>';
+  });
+  h += '</tbody></table></div>';
+  if (F2.length > 400) h += '<p class="note">Mostrando 400 de ' + F2.length + '. Use a busca ou baixe o Excel.</p>';
+  h += '<p class="small pc-leg">Clique no nome do produto para ver o cálculo. Estimativa para apoio à decisão: ' + (ufEmp() === 'PR' ? '' : 'não inclui antecipação ou DIFAL na compra; ') + 'não inclui adicional do IRPJ, o aumento da presunção do Lucro Presumido acima de R$ 5 milhões (LC 224/2025) nem mudança de preço dos fornecedores em 2027 (considera o mesmo preço de compra, sem tributos).</p>';
+  return h;
+}
+async function excelPrecos(soLinhas) {
+  var L = linhasPreco(), reg = regimeEmp(), c = precoCfg();
+  var aba = { nome: 'Formação de preço', titulo: (S.emp.meta.nome || '') + ' · CNPJ ' + fmtCnpj(S.emp.meta.cnpj) + ' · formação de preço (' + (c.destino === 'cf' ? 'consumidor final' : 'revenda') + ', despesas ' + c.desp + '%' + (reg === 'simples' ? ', DAS ' + c.das + '%' : '') + ')',
+    cols: [{ t: 'Produto', w: 40 }, { t: 'Código', w: 12 }, { t: 'NCM', w: 10 }, { t: 'Unidade', w: 8 }, { t: 'Fornecedor', w: 30 }, { t: 'UF', w: 5 }, { t: 'Origem', w: 7 }, { t: 'Última compra', w: 11, f: 'data' },
+      { t: 'Custo unitário', w: 12, f: 'din' }, { t: 'IPI unit.', w: 10, f: 'din' }, { t: 'ICMS-ST unit.', w: 11, f: 'din' }, { t: 'Crédito ICMS', w: 11, f: 'din' }, { t: 'Crédito PIS/COFINS', w: 12, f: 'din' }, { t: 'Custo líquido', w: 12, f: 'din' },
+      { t: 'Margem %', w: 9, f: 'pct' }, { t: 'ICMS venda 2026 %', w: 10, f: 'pct' }, { t: 'Preço 2026', w: 12, f: 'din' }, { t: 'ICMS venda 2027 %', w: 10, f: 'pct' }, { t: 'Preço 2027 sem CBS/IBS', w: 13, f: 'din' }, { t: 'CBS 2027', w: 10, f: 'din' }, { t: 'IBS 2027', w: 10, f: 'din' }, { t: 'Preço 2027 com CBS/IBS', w: 13, f: 'din' }, { t: 'Variação %', w: 9, f: 'pct' }, { t: 'Observações', w: 60 }],
+    rows: L.map(function (l) { var r = l.r, a = r.ano['2026'], b = r.ano['2027'];
+      return [l.p.x, l.p.cp, l.p.ncm, r.semQtd ? 'item' : r.u, l.p.fn, l.nt.uf || '', String(l.it.o || ''), l.nt.dt, r.custoU, r.ipiU, r.stU, a.credIcms, a.credPC, a.custoLiq, l.mg, a.icmsP, a.erro ? '' : a.final, b.icmsP, b.erro ? '' : b.preco, b.cbsV, b.ibsV, b.erro ? '' : b.final, r.varia == null ? '' : Math.round(r.varia * 1000) / 10, a.notas.concat(b.notas.filter(function (n) { return a.notas.indexOf(n) < 0; })).join(' ')]; }) };
+  if (soLinhas) return aba;
+  var blob = await Planilha.gerar([aba]); salvarArquivo('formacao_preco_' + S.emp.meta.cnpj + '.xlsx', blob);
+}
+async function relerNotas() {
+  if (S.relendo || S.readonly || S.exemplo) return;
+  var cnpj = S.emp.meta.cnpj, de = 0, PAG = 200, novas = [];
+  S.relendo = { feitas: 0, total: S.emp.notas.length }; renderMain();
+  try {
+    for (;;) {
+      var lote = await B.xmlsPagina(cnpj, de, PAG);
+      for (var i = 0; i < lote.length; i++) {
+        try { var t = await descompactar(lote[i].xml_gz); var doc = new DOMParser().parseFromString(t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t, 'application/xml');
+          var r = F.parseDoc(doc); if (r.tipo === 'nfe' && r.nota.ch) novas.push(r.nota); } catch (e) {}
+      }
+      de += lote.length; S.relendo.feitas = de; renderMain();
+      if (lote.length < PAG) break;
+    }
+    if (novas.length) await B.salvarNotas(cnpj, novas, null, S.emp.pub);
+    toast(novas.length + ' notas relidas.');
+    S.relendo = null; await abrirDoBanco(cnpj, false); S.tab = 'precos'; renderMain();
+  } catch (err) { S.relendo = null; toast('Não foi possível reler as notas: ' + erroTexto(err)); renderMain(); }
 }
 function tabPendencias(pend) {
   var cSit = { abertas: pend.filter(function (p) { return !resolvida(p.ch); }).length, resolvidas: pend.filter(function (p) { return resolvida(p.ch); }).length };
@@ -1423,7 +1558,7 @@ function tabReforma27(ds, T) {
   var aC = Regras.CBS_ALIQ && Regras.CBS_ALIQ['2027'];
   var h = '<p class="note">Desde 01/01/2027 a CBS é cobrada e o PIS e a COFINS foram extintos (LC 214/2025). O IBS segue em teste até 2028 (0,05% estadual e 0,05% municipal). ' +
     'O débito e o crédito abaixo vêm da CBS destacada nos XMLs: é uma estimativa para conferência, não a apuração oficial, que considera também o crédito de serviços, fretes e o pagamento pelo split payment. ' +
-    (aC ? 'Alíquota da CBS em 2027: ' + String(aC).replace('.', ',') + '% (referência de 10,5% fixada pelo Senado, menos 0,1 ponto da transição; PRS 76/2026). Com redução de 60%: ' + String(Math.round(aC * 40) / 100).replace('.', ',') + '%.' : 'A alíquota de referência ainda depende da resolução do Senado; o portal confere as reduções e o cClassTrib de cada item.') + '</p>';
+    (aC ? 'Alíquota da CBS em 2027: ' + String(aC).replace('.', ',') + '% (referência de 10,5% fixada pela Resolução do Senado nº 61/2026, menos 0,1 ponto da transição). Com redução de 60%: ' + String(Math.round(aC * 40) / 100).replace('.', ',') + '%.' : 'A alíquota de referência ainda depende da resolução do Senado; o portal confere as reduções e o cClassTrib de cada item.') + '</p>';
   h += '<div class="tscroll"><table><thead><tr><th>Mês</th><th class="r">CBS débito (vendas)</th><th class="r">CBS crédito (compras)</th><th class="r">CBS saldo</th><th class="r">IBS destacado</th></tr></thead><tbody>';
   S.per.meses.forEach(function (m) { var x = m.dias.filter(function (d) { return ds.indexOf(d) >= 0; }); if (!x.length) return; var t = F.somaDias(S.res.dias, x);
     h += '<tr><td style="text-transform:capitalize">' + esc(mesNome(m.mes)) + '</td><td class="r num">' + m0(t.cbsD || 0) + '</td><td class="r num">' + m0(t.cbsC || 0) + '</td><td class="r num">' + m0((t.cbsD || 0) - (t.cbsC || 0)) + '</td><td class="r num">' + m0(t.ibs) + '</td></tr>'; });
@@ -1725,6 +1860,7 @@ async function baixarExcel() {
     abas.push({ nome: 'Produtos', titulo: nome + ' · CNPJ ' + fmtCnpj(cnpj) + ' · produtos comprados (todas as notas)', cols: [{ t: 'Produto', w: 44 }, { t: 'Código', w: 12 }, { t: 'Fornecedor', w: 34 }, { t: 'CNPJ fornecedor', w: 19 }, { t: 'NCM', w: 10 }, { t: 'Monofásico PIS/COFINS', w: 12 }, { t: 'Saiu da ST', w: 9 }, { t: 'Compras', w: 14, f: 'din' }, { t: 'Nº de compras', w: 9, f: 'int' }, { t: 'Última compra', w: 12, f: 'data' }, { t: 'Classificação', w: 18 }, { t: 'Origem da classificação', w: 32 }],
       rows: prods.map(function (p) { return [p.x, p.cp || '', p.fn, fmtCnpj(p.fc), p.ncm, p.mono ? 'Sim' : p.monoCond ? 'Depende' : 'Não', p.st ? 'Sim' : 'Não', p.v, p.n, p.ult, p.classe === 'pendente' ? 'Sem classificação' : nomeClasse(p.classe), ORIGEM[p.origem] || '']; }) });
 
+    try { var abaP = await excelPrecos(true); if (abaP.rows.length) abas.push(abaP); } catch (e) {}
     // Serviços e fretes
     var serv = Object.values(S.res.servicos).sort(function (a, b) { return b.v - a.v; });
     if (serv.length) abas.push({ nome: 'Serviços tomados', titulo: tit, cols: [{ t: 'Prestador', w: 36 }, { t: 'CNPJ', w: 19 }, { t: 'Código', w: 9 }, { t: 'Serviço', w: 40 }, { t: 'Descrição', w: 50 }, { t: 'Valor', w: 14, f: 'din' }, { t: 'Notas', w: 7, f: 'int' }, { t: 'Classificação', w: 18 }],
@@ -1887,6 +2023,9 @@ document.addEventListener('click', function (ev) {
   if (d.fquem) { S.fQuem = d.fquem; renderMain(); return; }
   if (d.fsev) { S.fSev = d.fsev; renderMain(); return; }
   if (d.vpend) { S.vPend = d.vpend; renderMain(); return; }
+  if (d.pdest) { precoCfg().destino = d.pdest; salvarPrecoCfg(); renderMain(); return; }
+  if (d.pprorr !== undefined) { precoCfg().prorroga = d.pprorr === '1'; salvarPrecoCfg(); renderMain(); return; }
+  if (d.pver) { S.pAberto = S.pAberto === d.pver ? null : d.pver; renderMain(); return; }
   if (d.fimp) { S.fImp = d.fimp; renderMain(); return; }
   if (d.fprod) { S.fProd = d.fprod; renderMain(); return; }
   if (d.fsit) { S.fSit = d.fsit; renderMain(); return; }
@@ -1937,6 +2076,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'tourProx') passoTour(1);
   else if (a === 'tourVolta') passoTour(-1);
   else if (a === 'tourFim') fecharTour();
+  else if (a === 'excelPrecos') excelPrecos().catch(function (e) { toast('Não foi possível gerar o Excel: ' + erroTexto(e)); });
+  else if (a === 'relerNotas') relerNotas();
   else if (a === 'tourConviteSim') { var c1 = $('tourConvite'); if (c1) c1.remove(); iniciarTour(); }
   else if (a === 'tourConviteNao') { var c2 = $('tourConvite'); if (c2) c2.remove(); ls('pf.tourOff', '1'); }
   else if (a === 'tema') { var novo = temaAtual() === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', novo); ls('pf.tema', novo); var mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = novo === 'dark' ? '#0d1830' : '#101b33'; render(); }
@@ -2034,9 +2175,11 @@ document.addEventListener('submit', async function (ev) {
     S.salvandoSenha = false; render();
   }
 });
-document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { S.q = ev.target.value.trim(); renderMain(); } else if (ev.target.id === 'simV') { S.sim.v = ev.target.value; var o = $('simSaida'); if (o) o.innerHTML = simResultado(); } });
+document.addEventListener('input', function (ev) { if (ev.target.id === 'qPreco') { S.qPreco = ev.target.value; renderMain(); var qe = $('qPreco'); if (qe) { qe.focus(); qe.setSelectionRange(qe.value.length, qe.value.length); } return; } if (ev.target.id === 'q') { S.q = ev.target.value.trim(); renderMain(); } else if (ev.target.id === 'simV') { S.sim.v = ev.target.value; var o = $('simSaida'); if (o) o.innerHTML = simResultado(); } });
 document.addEventListener('change', function (ev) {
   var t = ev.target;
+  if (t.id === 'pMg' || t.id === 'pDesp' || t.id === 'pDas') { var pc0 = precoCfg(), v0 = parseFloat(String(t.value).replace(',', '.')); if (isFinite(v0) && v0 >= 0) { pc0[{ pMg: 'mg', pDesp: 'desp', pDas: 'das' }[t.id]] = v0; salvarPrecoCfg(); } renderMain(); return; }
+  if (t.classList && t.classList.contains('pmg')) { var pc1 = precoCfg(), v1 = parseFloat(String(t.value).replace(',', '.')); if (t.value === '' || !isFinite(v1)) delete pc1.m[t.dataset.pk]; else pc1.m[t.dataset.pk] = v1; salvarPrecoCfg(); renderMain(); return; }
   if (t.id === 'porNcm') { S.porNcm = t.checked; return; }
   if (t.id === 'fForn') { S.fForn = t.value; renderMain(); return; }
   if (t.id === 'exMes') { var mm = t.value; if (mm) { var ult = new Date(Date.UTC(+mm.slice(0, 4), +mm.slice(5, 7), 0)).toISOString().slice(0, 10); $('exIni').value = mm + '-01'; $('exFim').value = ult; } return; }
