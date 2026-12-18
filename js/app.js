@@ -256,6 +256,7 @@ function render() {
   else if (S.view === 'escritorio') app.innerHTML = vEscritorio();
   else if (S.view === 'cliente') app.innerHTML = vListaCliente();
   else if (S.view === 'teste') app.innerHTML = vTeste();
+  else if (S.view === 'precos') { app.innerHTML = vPrecos(); CalcPreco.montar($('calcPreco')); }
   else { app.innerHTML = vPainel(); renderOffice(); renderMain(); }
 }
 var LOGO = '<svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="11" fill="var(--logo-bg)"/><text x="20" y="23.5" text-anchor="middle" font-family="Sora, IBM Plex Sans, sans-serif" font-weight="700" font-size="15" letter-spacing="-.5" fill="var(--logo-fg)">RG</text>' +
@@ -833,7 +834,7 @@ function cardAchado(ds, T, erros, alertas) {
   return h;
 }
 function vTeste() {
-  var navR = '<button class="btn ghost" type="button" data-act="verDemo">Ver a demonstração</button><button class="btn ghost" type="button" data-act="voltar">Já sou cliente</button>';
+  var navR = '<button class="btn ghost" type="button" data-act="precos">Calculadora de preço</button><button class="btn ghost" type="button" data-act="verDemo">Ver a demonstração</button><button class="btn ghost" type="button" data-act="voltar">Já sou cliente</button>';
   var t = S.testeCfg || { seg: 'autopecas', reg: 'simples' };
   var h = faixa(nav(navR) + '<div class="faixa-login"><h1>Teste grátis com as notas da sua empresa</h1><p>Envie os XMLs de um mês e veja em segundos os erros nas notas, o imposto pago a mais e os créditos que ficaram para trás.</p></div>', 'alta');
   var L0 = S.testeLead || {};
@@ -852,6 +853,21 @@ function vTeste() {
       : '<label class="drop" id="dropTeste" for="arqTeste"><b>' + I.up + ' Arraste os arquivos aqui</b><span class="small">ou clique para escolher · .zip ou .xml</span></label><input id="arqTeste" type="file" accept=".zip,.xml" multiple hidden>') + '</div></div>';
   h += '<div class="teste-priv">' + I.lock + '<div><b>Seus arquivos não saem do seu computador.</b> A análise roda no seu navegador: as notas não são enviadas para a internet nem gravadas, e tudo some ao fechar a página. Você vê o total encontrado e as primeiras pendências; o relatório detalhado fica com a RG Fiscal, se você quiser.</div></div>';
   h += '</div>';
+  return h;
+}
+function abrirPrecos() {
+  S.view = 'precos'; S.emp = null; S.res = null; S.exemplo = false;
+  try { history.replaceState(null, '', location.pathname + location.search + '#precos'); } catch (e) {}
+  if (S.tour) fecharTour();
+  render(); window.scrollTo(0, 0);
+}
+function vPrecos() {
+  var navR = '<button class="btn ghost" type="button" data-act="verDemo">Ver a demonstração</button><button class="btn ghost" type="button" data-act="voltar">Já sou cliente</button>';
+  var h = faixa(nav(navR) + '<div class="faixa-login"><h1>Calculadora de preço de venda</h1><p>Compare fornecedores de estados diferentes e veja o preço que mantém a sua margem, já com o crédito de ICMS, o seu regime e a CBS e o IBS da reforma tributária.</p></div>', 'alta');
+  h += '<div id="calcPreco" class="calc-preco"></div>';
+  h += '<div class="card cp-cta"><div><h2>Quer isso para todos os seus produtos?</h2><p>No portal da RG Fiscal, o preço sai do custo real das suas notas de compra: IPI, ST, crédito de ICMS e PIS/COFINS, produto a produto, com 2026 e 2027 lado a lado. E as notas de venda são conferidas: ICMS, ST, PIS/COFINS e CBS/IBS.</p></div>' +
+    '<div class="cp-cta-bt"><button class="btn primary" type="button" data-act="teste">Fazer o teste grátis com as minhas notas</button>' + botoesWA('Olá! Usei a calculadora de preço da RG Fiscal e quero saber mais sobre o portal.', 'ghost') + '</div></div>';
+  h += '<p class="small cp-rodape">Simulação gerencial. Alíquotas internas gerais de 2026 por estado, ajustáveis no campo de ICMS; produtos com alíquota específica, redução de base, ST, DIFAL, IPI, Imposto Seletivo e IRPJ/CSLL não entram na conta. PIS/COFINS sem o ICMS na base. CBS e IBS por fora, sobre o preço sem ICMS e sem PIS/COFINS; o crédito na compra supõe fornecedor no regime regular. A CBS de 2027 segue a Resolução do Senado nº 61/2026; as alíquotas de 2033 são estimativas. Confirme alíquotas e créditos com a contabilidade antes de fechar a tabela de preços.</p>';
   return h;
 }
 function abrirTeste() {
@@ -2064,6 +2080,7 @@ document.addEventListener('click', function (ev) {
   var a = d.act;
   if (a === 'exemplo') carregarExemplo('pneus');
   else if (a === 'teste') abrirTeste();
+  else if (a === 'precos') abrirPrecos();
   else if (a === 'verDemo') { S.demo = true; S.teste = false; S.demoTipo = S.demoTipo || 'pneus'; try { history.replaceState(null, '', location.pathname + location.search + hashDemo(S.demoTipo)); } catch (e) {} S.view = 'carregando'; render(); carregarExemplo(); }
   if (a === 'guiaPR') { var g = document.getElementById('guiaPR'); if (g) { g.innerHTML = guiaPR(b.dataset.k); g.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
   if (a === 'fecharGuiaPR') { var g2 = document.getElementById('guiaPR'); if (g2) g2.innerHTML = ''; return; }
@@ -2231,6 +2248,7 @@ B.aoMudarSessao(function (evento) {
   if (evento === 'PASSWORD_RECOVERY') { S.view = 'recuperar'; render(); }
 });
 if (/^#teste\b/.test(location.hash)) { abrirTeste(); }
+else if (/^#precos\b/.test(location.hash)) { abrirPrecos(); }
 else if (/^#demo\b/.test(location.hash)) { S.demo = true; S.demoTipo = /^#demo-mercado/.test(location.hash) ? 'mercado' : /^#demo-moda/.test(location.hash) ? 'moda' : /^#demo-parana/.test(location.hash) ? 'parana' : 'pneus'; S.view = 'carregando'; render(); carregarExemplo(); }
 else { render(); iniciar(); }
 document.addEventListener('toggle', function (e) { var t = e.target; if (t && t.classList && t.classList.contains('gpend')) { if (t.open) S.gAberto = t.dataset.gcod; else if (S.gAberto === t.dataset.gcod) S.gAberto = null; } }, true);

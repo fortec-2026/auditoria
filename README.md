@@ -483,3 +483,16 @@ Aba "Formação de preço", com uma linha por produto de revenda, calculada a pa
   - Na demonstração, nada é gravado.
 - Exporta para o Excel (aba própria e também no Excel completo).
 - O leitor de NF-e agora guarda a quantidade (`qCom`) e a unidade (`uCom`). Para notas antigas, o escritório tem o botão "Reler as notas", que relê os XMLs guardados em `notas_xml`.
+
+## Calculadora pública (#precos)
+
+Página sem login, versão da calculadora "Formação de Preço de Venda" com o visual do portal (`js/calcpreco.js`).
+
+- Compara fornecedores pelo estado de origem, com crédito de 4% (importado), 7% ou 12% (interestadual) ou alíquota interna.
+- Regimes: Somente ICMS, Lucro Presumido, Lucro Real e Simples. Modos "Formar o preço" e "Testar um preço".
+- Fases da reforma: 2026 (teste), 2027–2028 (CBS 10,4% + IBS 0,1%, sem PIS/COFINS) e 2033 (estimativa, sem ICMS).
+- Diferenças em relação ao artefato original:
+  - sem senha;
+  - PIS/COFINS sem o ICMS na base, e crédito de PIS/COFINS sobre a compra sem o ICMS;
+  - dados guardados só no navegador da pessoa.
+- No fim, convite para o teste grátis (#teste) e WhatsApp. A página do teste tem um botão para a calculadora.
