@@ -231,6 +231,8 @@ var Fiscal = (function () {
   function parseNfse(root) {
     var inf = first(root, 'infNFSe');
     var ch = (inf.getAttribute('Id') || '').replace(/\D/g, '');
+    /* alguns municípios geram o Id da NFS-e com menos de 50 dígitos: completa com zeros à direita para gravar (a chave original fica em chOrig) */
+    var chOrig = ch; if (ch.length >= 40 && ch.length < 50) ch = (ch + '0000000000').slice(0, 50);
     var emit = childByName(inf, 'emit'), vals = childByName(inf, 'valores');
     var dps = first(inf, 'infDPS'), toma = first(dps, 'toma'), serv = first(dps, 'serv');
     var dv = childByName(dps, 'valores'), tMun = first(dv, 'tribMun'), tFed = first(dv, 'tribFed'), pc = first(tFed, 'piscofins');
@@ -241,7 +243,7 @@ var Fiscal = (function () {
     var emitC = txt(emit, 'CNPJ') || txt(emit, 'CPF');
     var xTrib = txt(inf, 'xTribNac').replace(/^[0-9.]+ - /, '');
     var nota = {
-      tipoDoc: 'nfse', ch: ch, mod: 'NFSe', n: txt(inf, 'nNFSe'), s: txt(dps, 'serie'),
+      tipoDoc: 'nfse', ch: ch, chOrig: chOrig !== ch ? chOrig : undefined, mod: 'NFSe', n: txt(inf, 'nNFSe'), s: txt(dps, 'serie'),
       dt: txt(dps, 'dCompet') || (txt(dps, 'dhEmi') || '').slice(0, 10), tp: '',
       eC: emitC, eN: txt(emit, 'xNome').slice(0, 60), eUF: txt(first(emit, 'enderNac'), 'UF'),
       dC: tomaC, dN: toma ? txt(toma, 'xNome').slice(0, 60) : '', dUF: '', st: txt(inf, 'cStat'), env: [emitC, tomaC].filter(Boolean),
