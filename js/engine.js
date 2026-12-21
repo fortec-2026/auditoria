@@ -93,8 +93,9 @@ var Fiscal = (function () {
     if (!inf) return { tipo: 'desconhecido' };
     var ide = first(inf, 'ide'), emit = first(inf, 'emit'), dest = first(inf, 'dest');
     var id = inf.getAttribute('Id') || '';
-    var chave = id.replace(/^NFe/, '');
     var prot = first(root, 'infProt');
+    var chave = id.replace(/\D/g, '');
+    if (chave.length !== 44 && prot) chave = (txt(prot, 'chNFe') || '').replace(/\D/g, '') || chave;
     var dh = txt(ide, 'dhEmi') || txt(ide, 'dEmi');
     var ender = function (e) { return first(e, 'enderEmit') || first(e, 'enderDest'); };
     var tot = first(inf, 'ICMSTot');
@@ -195,7 +196,8 @@ var Fiscal = (function () {
   }
   function parseCte(root) {
     var inf = first(root, 'infCte'), ide = first(inf, 'ide');
-    var ch = (inf.getAttribute('Id') || '').replace(/^CTe/, '');
+    var ch = (inf.getAttribute('Id') || '').replace(/\D/g, '');
+    if (ch.length !== 44) { var pC = first(root, 'infProt'); if (pC) ch = (txt(pC, 'chCTe') || '').replace(/\D/g, '') || ch; }
     var prot = first(root, 'infProt');
     var emit = parte(childByName(inf, 'emit')), rem = parte(childByName(inf, 'rem')), exped = parte(childByName(inf, 'exped')),
       receb = parte(childByName(inf, 'receb')), dest = parte(childByName(inf, 'dest'));
@@ -228,7 +230,7 @@ var Fiscal = (function () {
   /* ---------- NFS-e padrão nacional ---------- */
   function parseNfse(root) {
     var inf = first(root, 'infNFSe');
-    var ch = (inf.getAttribute('Id') || '').replace(/^NFS/, '');
+    var ch = (inf.getAttribute('Id') || '').replace(/\D/g, '');
     var emit = childByName(inf, 'emit'), vals = childByName(inf, 'valores');
     var dps = first(inf, 'infDPS'), toma = first(dps, 'toma'), serv = first(dps, 'serv');
     var dv = childByName(dps, 'valores'), tMun = first(dv, 'tribMun'), tFed = first(dv, 'tribFed'), pc = first(tFed, 'piscofins');

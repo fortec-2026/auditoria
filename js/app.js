@@ -351,7 +351,7 @@ function renderOffice() {
     '<label class="drop" id="drop" for="files"><b>' + I.up + ' Arraste os arquivos aqui</b><span class="small">ou clique para escolher · .zip ou .xml</span></label><input id="files" type="file" accept=".zip,.xml" multiple hidden>';
   if (imp.lendo) h += '<div class="note">Lendo… ' + imp.arquivos + ' arquivos</div>';
   if (imp.gravando) h += '<div class="note">' + (imp.xml ? 'Guardando os XMLs originais… ' : 'Gravando no banco… ') + imp.gravadas + ' de ' + imp.total + '</div>';
-  if (imp.feito) h += '<div class="stats"><div class="stat"><div class="v num">' + imp.arquivos + '</div><div class="k">arquivos lidos</div></div><div class="stat"><div class="v num">' + imp.notas + '</div><div class="k">notas da empresa</div></div><div class="stat"><div class="v num">' + imp.canc + '</div><div class="k">canceladas</div></div><div class="stat"><div class="v num">' + (imp.terceiros + imp.erros) + '</div><div class="k">ignoradas</div></div></div>';
+  if (imp.feito) h += '<div class="stats"><div class="stat"><div class="v num">' + imp.arquivos + '</div><div class="k">arquivos lidos</div></div><div class="stat"><div class="v num">' + imp.notas + '</div><div class="k">notas da empresa</div></div><div class="stat"><div class="v num">' + imp.canc + '</div><div class="k">canceladas</div></div><div class="stat"><div class="v num">' + (imp.terceiros + imp.erros) + '</div><div class="k">ignoradas</div></div></div>' + (imp.semChave && imp.semChave.length ? '<div class="banner"><span class="grow">' + imp.semChave.length + (imp.semChave.length === 1 ? ' documento ficou' : ' documentos ficaram') + ' de fora porque a chave de acesso não está no formato padrão: ' + esc(imp.semChave.slice(0, 5).join('; ')) + (imp.semChave.length > 5 ? '…' : '') + '. As demais notas foram gravadas.</span></div>' : '');
   h += '<div class="row"><div class="field"><label for="cnpj">CNPJ do cliente</label><input id="cnpj" value="' + esc(fmtCnpj(m.cnpj)) + '" disabled></div><div class="field"><label for="nome">Razão social</label><input id="nome" value="' + esc(m.nome || '') + '"' + (S.exemplo ? ' disabled' : '') + '></div></div>';
   var seg = m.segmento || 'autopecas', auto = seg === 'autopecas';
   h += '<div class="row"><div class="field"><label for="segm">Segmento</label><select id="segm"' + (S.exemplo ? '' : '') + '>' + SEGMENTOS.map(function (x) { return '<option value="' + x[0] + '"' + (seg === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
@@ -1134,6 +1134,7 @@ async function relerNotas() {
       de += lote.length; S.relendo.feitas = de; renderMain();
       if (lote.length < PAG) break;
     }
+    novas = novas.filter(function (n) { return /^[0-9]{44}([0-9]{6})?$/.test(String(n.ch || '')); });
     if (novas.length) await B.salvarNotas(cnpj, novas, null, S.emp.pub);
     toast(novas.length + ' notas relidas.');
     S.relendo = null; await abrirDoBanco(cnpj, false); S.tab = 'precos'; renderMain();
@@ -1620,6 +1621,9 @@ async function importar(files) {
 async function integrar(acc, cnpj) {
   var e = S.emp, daEmp = [], terceiros = 0;
   acc.notas.forEach(function (n) { if (envolve(n, cnpj)) daEmp.push(n); else terceiros++; });
+  /* chave de acesso precisa ter 44 dígitos (NF-e, NFC-e, CT-e) ou 50 (NFS-e nacional); as outras ficam de fora e são listadas */
+  var semChave = daEmp.filter(function (n) { return !/^[0-9]{44}([0-9]{6})?$/.test(String(n.ch || '')); });
+  daEmp = daEmp.filter(function (n) { return semChave.indexOf(n) < 0; });
   var porCh = {}; daEmp.forEach(function (n) { porCh[n.ch] = n; }); daEmp = Object.keys(porCh).map(function (k) { return porCh[k]; });
   var canc = Object.keys(acc.canc);
   if (!S.exemplo) {
@@ -1637,7 +1641,8 @@ async function integrar(acc, cnpj) {
   daEmp.forEach(function (n) { atual[n.ch] = n; if (!e.pub[n.ch]) e.pub[n.ch] = false; if (acc.xml[n.ch]) e.xmls[n.ch] = acc.xml[n.ch]; });
   e.notas = Object.keys(atual).map(function (k) { return atual[k]; });
   canc.forEach(function (c) { e.canc[c] = 1; });
-  S.imp = { feito: true, arquivos: acc.arquivos, notas: daEmp.length, canc: canc.length, terceiros: terceiros, erros: acc.erros };
+  S.imp = { feito: true, arquivos: acc.arquivos, notas: daEmp.length, canc: canc.length, terceiros: terceiros, erros: acc.erros + semChave.length,
+    semChave: semChave.map(function (n) { return (n.tipoDoc === 'nfse' ? 'NFS-e ' : n.tipoDoc === 'cte' ? 'CT-e ' : 'NF-e ') + (n.n || '?') + (n.dt ? ' de ' + brFull(n.dt) : '') + ' (chave lida: "' + String(n.ch || '').slice(0, 60) + '")'; }) };
   S.periodo = S.demo ? 'all' : 'auto'; recalcular(); render();
   toast(daEmp.length + (daEmp.length === 1 ? ' documento gravado' : ' documentos gravados') + '. Revise e publique para o cliente.');
 }
